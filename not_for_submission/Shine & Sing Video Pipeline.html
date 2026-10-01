@@ -1,0 +1,530 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Shine &amp; Sing Video Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one wide schematic (scrolls sideways on phones), then port tables per owner, then the interface contract. */
+:root {
+  --bg: #f4f5f2; --surface: #ffffff; --fg: #1b1f23; --muted: #5a636b; --line: #cfd5d8; --wire: #3b444c;
+  --josh: #0e7b73; --josh-bg: #dcefec; --josh-wash: #f0f8f6;
+  --aud: #ad5710; --aud-bg: #fae6d4;
+  --ip: #646b74; --ip-bg: #e6e9ec;
+  --band-a: #e8eef5; --band-p: #f1ebf5;
+  --cdc: #c23b2e; --ok: #2d7a3a; --code-bg: #eceee9;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121518; --surface: #1a1e22; --fg: #e3e7ea; --muted: #9aa4ac; --line: #363e45; --wire: #b9c2c9;
+    --josh: #55c4b9; --josh-bg: #15332f; --josh-wash: #102623;
+    --aud: #f0a35f; --aud-bg: #3a2614;
+    --ip: #a7aeb6; --ip-bg: #272c31;
+    --band-a: #16202a; --band-p: #1f1a25;
+    --cdc: #ff7d70; --ok: #72c47e; --code-bg: #20252a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121518; --surface: #1a1e22; --fg: #e3e7ea; --muted: #9aa4ac; --line: #363e45; --wire: #b9c2c9;
+  --josh: #55c4b9; --josh-bg: #15332f; --josh-wash: #102623;
+  --aud: #f0a35f; --aud-bg: #3a2614;
+  --ip: #a7aeb6; --ip-bg: #272c31;
+  --band-a: #16202a; --band-p: #1f1a25;
+  --cdc: #ff7d70; --ok: #72c47e; --code-bg: #20252a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 32px 64px; display: grid; gap: 40px; }
+header { display: grid; gap: 12px; max-width: 72ch; }
+h1 { font-size: 1.9rem; line-height: 1.15; margin: 0; font-weight: 700; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-size: 1.25rem; margin: 0 0 4px; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+p { margin: 0; }
+.lede { color: var(--muted); }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--code-bg); padding: 1px 4px; border-radius: 3px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.sw { width: 18px; height: 12px; border-radius: 2px; border: 1.5px solid; display: inline-block; }
+.sw.josh { background: var(--josh-bg); border-color: var(--josh); }
+.sw.aud { background: var(--aud-bg); border-color: var(--aud); }
+.sw.ip { background: var(--ip-bg); border-color: var(--ip); }
+.sw.cdc { border: 0; border-top: 2px dashed var(--cdc); height: 0; width: 22px; border-radius: 0; }
+
+figure { margin: 0; display: grid; gap: 10px; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+figcaption { color: var(--muted); font-size: 13.5px; max-width: 90ch; }
+
+/* schematic */
+svg.flow { display: block; width: 100%; min-width: 1120px; height: auto; color: var(--wire); font-family: var(--sans); }
+.flow .band-a { fill: var(--band-a); }
+.flow .band-p { fill: var(--band-p); }
+.flow .josh rect, .flow .josh polygon { fill: var(--josh-bg); stroke: var(--josh); stroke-width: 1.4; }
+.flow .josh rect.container { fill: var(--josh-wash); stroke-width: 1.6; }
+.flow .aud rect { fill: var(--aud-bg); stroke: var(--aud); stroke-width: 1.4; }
+.flow .ip rect { fill: var(--ip-bg); stroke: var(--ip); stroke-width: 1.4; }
+.flow .bt { fill: var(--fg); font-size: 12.5px; font-weight: 600; }
+.flow .bt.big { font-size: 14px; font-weight: 700; }
+.flow .bs { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.flow .al { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.flow .w { fill: none; stroke: currentColor; stroke-width: 1.3; }
+.flow .dot { fill: currentColor; }
+.flow .band { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+.flow .cdc { fill: var(--cdc); font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; }
+.flow .cdc-line { stroke: var(--cdc); stroke-dasharray: 6 5; stroke-width: 1.3; }
+.flow .ownj { fill: var(--josh); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; }
+.flow .owna { fill: var(--aud); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; }
+
+/* tables */
+.tblwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 900px; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.mod { font-family: var(--mono); font-weight: 500; white-space: nowrap; }
+td.mod.sub { padding-left: 26px; color: var(--muted); font-weight: 400; }
+td .sig { font-family: var(--mono); font-size: 12.5px; }
+.chip { display: inline-block; font-family: var(--mono); font-size: 11.5px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.ok { color: var(--ok); border-color: var(--ok); }
+.chip.todo { color: var(--fg); border-style: dashed; border-color: var(--muted); }
+.owner-head { display: grid; gap: 6px; }
+.owner-head p { color: var(--muted); max-width: 80ch; }
+section { display: grid; gap: 14px; }
+
+ol.agree { margin: 0; padding-left: 22px; display: grid; gap: 10px; max-width: 92ch; }
+ol.agree li::marker { font-family: var(--mono); color: var(--muted); }
+ol.agree b { font-weight: 600; }
+@media (max-width: 640px) { h1 { font-size: 1.5rem; } .wrap { gap: 32px; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">MTRX3700 · Assignment 2 · video side</div>
+    <h1>Shine &amp; Sing video pipeline</h1>
+    <p class="lede">Everything between the stored piano picture and the VGA connector: which module does what, which signals it needs, which clock it runs on, and who builds it. Widths assume the 320×240 stored picture (picture x is 9 bits, y is 8 bits), the 640×480 screen (x 10 bits, y 9 bits) and a list of up to 32 boundaries.</p>
+    <div class="legend" aria-label="Legend">
+      <span><i class="sw josh"></i>Josh (image processing, views 1–2)</span>
+      <span><i class="sw aud"></i>Audrey (game, display chain, integration)</span>
+      <span><i class="sw ip"></i>Provided IP</span>
+      <span><i class="sw cdc"></i>Clock-domain boundary</span>
+    </div>
+  </header>
+
+  <figure>
+    <div class="scroll">
+      <svg class="flow" viewBox="0 0 1360 800" role="img" aria-label="Video pipeline: the picture ROM feeds key_finder in the 50 MHz analysis clock; boundaries and lanes cross to the 25 MHz pixel clock through cdc_latch, the edge map and profile through dual-clock RAMs in debug_views; Audrey's video_out, renderer, game and view mux drive the VGA controller.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- clock bands -->
+        <rect class="band-a" x="10" y="30" width="1340" height="305" rx="6"/>
+        <text class="band" x="24" y="50">ANALYSIS CLOCK · CLOCK_50 · 50 MHz</text>
+        <rect class="band-p" x="10" y="395" width="1340" height="395" rx="6"/>
+        <text class="band" x="24" y="414">PIXEL CLOCK · 25 MHz (video_pll)</text>
+        <line class="cdc-line" x1="10" y1="365" x2="1350" y2="365"/>
+        <text class="cdc" x="330" y="358">CLOCK-DOMAIN BOUNDARY</text>
+        <text class="cdc" x="330" y="385">crossed only by dual-clock memory or a handshake</text>
+
+        <!-- ===== analysis clock ===== -->
+        <!-- synchronisers (A) -->
+        <g class="aud">
+          <rect x="24" y="72" width="116" height="96" rx="4"/>
+          <text class="bt" x="32" y="92">synchronisers</text>
+          <text class="bs" x="32" y="108">SW4–3 · SW5</text>
+          <text class="bs" x="32" y="122">KEY0 → reset</text>
+          <text class="bs" x="32" y="136">2-flop each</text>
+        </g>
+        <path class="w" d="M140,120 H190" marker-end="url(#ah)"/>
+        <text class="al" x="165" y="113" text-anchor="middle">img_sel</text>
+        <path class="w" d="M140,84 H160 V62 H647 V109" marker-end="url(#ah)"/>
+        <text class="al" x="400" y="58">use_sobel (SW5)</text>
+
+        <!-- image ROMs (span both clocks) -->
+        <g class="josh">
+          <rect x="190" y="90" width="120" height="455" rx="4"/>
+          <text class="bt" x="198" y="110">image_rom ×3</text>
+          <text class="bs" x="198" y="126">piano1 · piano2</text>
+          <text class="bs" x="198" y="140">· photo (.mif)</text>
+          <text class="bs" x="198" y="154">320×240 × 8 bit</text>
+          <text class="bs" x="198" y="168">+ SW4–3 select</text>
+          <text class="bs" x="302" y="210" text-anchor="end">port A</text>
+          <text class="cdc" x="198" y="352">2 clocks</text>
+          <text class="bs" x="198" y="420">same picture,</text>
+          <text class="bs" x="198" y="434">read by both</text>
+          <text class="bs" x="250" y="535" text-anchor="middle">port B</text>
+        </g>
+        <path class="w" d="M375,128 H310" marker-end="url(#ah)"/>
+        <text class="al" x="342" y="122" text-anchor="middle">addr_a</text>
+        <path class="w" d="M310,162 H375" marker-end="url(#ah)"/>
+        <text class="al" x="342" y="177" text-anchor="middle">q_a[7:0]</text>
+
+        <!-- key_finder container -->
+        <g class="josh">
+          <rect class="container" x="335" y="70" width="745" height="248" rx="6"/>
+          <text class="bt big" x="350" y="92">key_finder</text>
+          <text class="bs" x="436" y="92">rtl/key_finder.sv · one result per sweep (≈1.6 ms)</text>
+
+          <rect x="375" y="110" width="100" height="75" rx="3"/>
+          <text class="bt" x="383" y="129">raster_source</text>
+          <text class="bs" x="383" y="146">sweep 320×240</text>
+          <text class="bs" x="383" y="160">then GAP 2048</text>
+          <text class="bs" x="383" y="174">latency 2</text>
+
+          <rect x="515" y="105" width="100" height="36" rx="3"/>
+          <text class="bt" x="523" y="121">edge_1d</text>
+          <text class="bs" x="523" y="134">4·|p(x)−p(x−1)|</text>
+          <rect x="515" y="150" width="100" height="36" rx="3"/>
+          <text class="bt" x="523" y="166">sobel</text>
+          <text class="bs" x="523" y="179">|Gx| from 3×3</text>
+
+          <polygon points="635,105 660,117 660,173 635,185"/>
+
+          <rect x="700" y="110" width="110" height="75" rx="3"/>
+          <text class="bt" x="708" y="129">col_profile</text>
+          <text class="bs" x="708" y="146">rows 155–205</text>
+          <text class="bs" x="708" y="160">20-bit sums</text>
+          <text class="bs" x="708" y="174">frame tag</text>
+
+          <rect x="840" y="110" width="100" height="75" rx="3"/>
+          <text class="bt" x="848" y="129">peak_pick</text>
+          <text class="bs" x="848" y="146">peaks &gt; thr</text>
+          <text class="bs" x="848" y="160">min_gap merge</text>
+          <text class="bs" x="848" y="174">≤ 32 positions</text>
+
+          <rect x="965" y="110" width="100" height="75" rx="3"/>
+          <text class="bt" x="973" y="127">list copy +</text>
+          <text class="bt" x="973" y="141">lane_extract</text>
+          <text class="bs" x="973" y="158">4 lanes, K0=1</text>
+          <text class="bs" x="973" y="172">PUBLISH pulse</text>
+
+          <text class="bs" x="350" y="240">W = 320, H = 240</text>
+          <text class="bs" x="350" y="254">Y0..Y1 = 155..205</text>
+          <text class="bs" x="350" y="268">GAP = 2048, NMAX = 32</text>
+          <text class="bs" x="350" y="282">K0 = 1 (lane 0 = 2nd boundary)</text>
+        </g>
+        <!-- key_finder internal wires -->
+        <path class="w" d="M475,123 H515" marker-end="url(#ah)"/>
+        <path class="w" d="M475,168 H515" marker-end="url(#ah)"/>
+        <text class="al" x="495" y="149" text-anchor="middle">px, x, y</text>
+        <path class="w" d="M615,123 H635" marker-end="url(#ah)"/>
+        <path class="w" d="M615,168 H635" marker-end="url(#ah)"/>
+        <path class="w" d="M660,145 H700" marker-end="url(#ah)"/>
+        <circle class="dot" cx="675" cy="145" r="3"/>
+        <path class="w" d="M840,148 H810" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="al" x="825" y="203" text-anchor="middle">rd_x ⇄ rd_val</text>
+        <path class="w" d="M940,148 H965" marker-end="url(#ah)"/>
+        <path class="w" d="M915,232 V185" marker-end="url(#ah)"/>
+        <text class="al" x="921" y="246">thr, min_gap</text>
+        <text class="al" x="921" y="259">(constants for now)</text>
+
+        <!-- results → cdc_latch -->
+        <path class="w" d="M1065,148 H1170 V250" marker-end="url(#ah)"/>
+        <text class="al" x="1178" y="176">result_valid</text>
+        <text class="al" x="1178" y="189">edge_count[5:0]</text>
+        <text class="al" x="1178" y="202">edge_list[287:0]</text>
+        <text class="al" x="1178" y="215">lanes_valid</text>
+        <text class="al" x="1178" y="228">lane_x0/x1[35:0]</text>
+
+        <!-- edge stream tap → edge_frame_ram -->
+        <path class="w" d="M675,145 V342 H720 V385" marker-end="url(#ah)"/>
+        <text class="al" x="683" y="280">edge_valid, edge_val[11:0],</text>
+        <text class="al" x="683" y="293">edge_x[8:0], edge_y[7:0]</text>
+        <!-- profile tap → profile copy -->
+        <path class="w" d="M880,185 V385" marker-end="url(#ah)"/>
+        <text class="al" x="888" y="288">prof_wr, prof_wr_x,</text>
+        <text class="al" x="888" y="301">prof_wr_val[19:0]</text>
+
+        <!-- cdc_latch (spans both clocks) -->
+        <g class="aud">
+          <rect x="1105" y="250" width="130" height="230" rx="4"/>
+          <text class="bt" x="1113" y="270">cdc_latch</text>
+          <text class="bs" x="1113" y="287">req/ack toggles</text>
+          <text class="bs" x="1113" y="301">2-flop each way</text>
+          <text class="bs" x="1113" y="315">copies in vblank</text>
+          <text class="bs" x="1113" y="329">WIDTH = 367</text>
+          <text class="cdc" x="1113" y="352">handshake</text>
+        </g>
+
+        <!-- ===== pixel clock ===== -->
+        <g class="aud">
+          <rect x="24" y="440" width="126" height="60" rx="4"/>
+          <text class="bt" x="32" y="460">video_pll</text>
+          <text class="bs" x="32" y="476">50 → 25 MHz</text>
+          <text class="bs" x="32" y="490">clk25 to all below</text>
+
+          <rect x="24" y="520" width="126" height="70" rx="4"/>
+          <text class="bt" x="32" y="540">synchronisers</text>
+          <text class="bs" x="32" y="556">SW2–1 view</text>
+          <text class="bs" x="32" y="570">KEY0 → reset</text>
+
+          <rect x="190" y="610" width="230" height="90" rx="4"/>
+          <text class="bt" x="198" y="630">video_out</text>
+          <text class="bs" x="198" y="646">from MP2 display.sv</text>
+          <text class="bs" x="198" y="660">Avalon-ST source, 640×480</text>
+          <text class="bs" x="198" y="674">moves on valid &amp; ready</text>
+          <text class="bs" x="198" y="688">reads ROM at (x≫1, y≫1)</text>
+
+          <rect x="440" y="440" width="175" height="150" rx="4"/>
+          <text class="bt" x="448" y="460">renderer</text>
+          <text class="bs" x="448" y="477">view 0: picture, key</text>
+          <text class="bs" x="448" y="491">brightens, red window,</text>
+          <text class="bs" x="448" y="505">score on screen</text>
+          <text class="bs" x="448" y="525">view 3: four key masks</text>
+          <text class="bs" x="448" y="545">screen x = 2 · lane x</text>
+
+          <rect x="1140" y="520" width="160" height="80" rx="4"/>
+          <text class="bt" x="1148" y="540">game (A1 FSMs)</text>
+          <text class="bs" x="1148" y="556">beat, hit window</text>
+          <text class="bs" x="1148" y="570">lane_fsm ×4, score</text>
+          <text class="bs" x="1148" y="584">vowel = the hit</text>
+
+          <rect x="640" y="712" width="220" height="58" rx="4"/>
+          <text class="bt" x="648" y="732">view mux · SW2–1</text>
+          <text class="bs" x="648" y="748">0 game · 1 edges</text>
+          <text class="bs" x="648" y="762">2 profile · 3 masks</text>
+        </g>
+        <g class="ip">
+          <rect x="920" y="712" width="180" height="58" rx="4"/>
+          <text class="bt" x="928" y="732">vga_sink.qsys</text>
+          <text class="bs" x="928" y="748">UP VGA Controller</text>
+          <text class="bs" x="928" y="762">video_in sink, 25 MHz</text>
+          <rect x="1130" y="712" width="110" height="58" rx="4"/>
+          <text class="bt" x="1138" y="732">VGA DAC +</text>
+          <text class="bt" x="1138" y="747">connector</text>
+        </g>
+
+        <!-- debug_views -->
+        <g class="josh">
+          <rect x="640" y="378" width="325" height="192" rx="4"/>
+          <rect x="652" y="385" width="148" height="44" rx="3"/>
+          <text class="bt" x="660" y="402">edge_frame_ram</text>
+          <text class="bs" x="660" y="418">320×240×4 · 2 clocks</text>
+          <rect x="812" y="385" width="141" height="44" rx="3"/>
+          <text class="bt" x="820" y="402">profile copy</text>
+          <text class="bs" x="820" y="418">320×20 · 2 clocks</text>
+          <text class="bt big" x="652" y="452">debug_views</text>
+          <text class="bs" x="652" y="469">view 1: grey = min(15, edge≫4)</text>
+          <text class="bs" x="652" y="483">view 2: bars = profile≫7,</text>
+          <text class="bs" x="652" y="497">red thr line, green boundaries,</text>
+          <text class="bs" x="652" y="511">blue lanes</text>
+          <text class="bs" x="652" y="529">RAMs read at advance ? next : current</text>
+          <text class="bs" x="652" y="547">thr: pixel-clock copy</text>
+        </g>
+
+        <!-- ROM port B -->
+        <path class="w" d="M245,610 V545" marker-end="url(#ah)"/>
+        <text class="al" x="238" y="585" text-anchor="end">addr_b</text>
+        <path class="w" d="M275,545 V610" marker-end="url(#ah)"/>
+        <text class="al" x="282" y="585">q_b (grey)</text>
+        <!-- grey → renderer -->
+        <path class="w" d="M400,610 V520 H440" marker-end="url(#ah)"/>
+        <text class="al" x="394" y="560" text-anchor="end">grey[7:0]</text>
+        <!-- raster bus -->
+        <path class="w" d="M420,655 H700"/>
+        <circle class="dot" cx="520" cy="655" r="3"/>
+        <path class="w" d="M520,655 V590" marker-end="url(#ah)"/>
+        <path class="w" d="M700,655 V570" marker-end="url(#ah)"/>
+        <text class="al" x="428" y="669">x[9:0], y[8:0],</text>
+        <text class="al" x="428" y="682">x_next, y_next, advance</text>
+        <!-- results to pixel-side users -->
+        <path class="w" d="M1105,455 H965" marker-end="url(#ah)"/>
+        <text class="al" x="1035" y="449" text-anchor="middle">list, count, lanes</text>
+        <path class="w" d="M1200,480 V520" marker-end="url(#ah)"/>
+        <text class="al" x="1206" y="503">lanes</text>
+        <path class="w" d="M1110,480 V605 H560 V590" marker-end="url(#ah)"/>
+        <text class="al" x="1000" y="620" text-anchor="middle">lanes, lanes_valid</text>
+        <!-- game → renderer -->
+        <path class="w" d="M1140,580 H615" marker-end="url(#ah)"/>
+        <text class="al" x="1036" y="575" text-anchor="middle">note state ×4, score</text>
+        <!-- vowel in -->
+        <path class="w" d="M1350,560 H1300" marker-end="url(#ah)"/>
+        <text class="al" x="1300" y="618" text-anchor="end">vowel[1:0] + valid, from audio</text>
+        <text class="al" x="1300" y="631" text-anchor="end">(18.432 MHz, synchronised)</text>
+        <!-- views → mux -->
+        <path class="w" d="M600,590 V725 H640" marker-end="url(#ah)"/>
+        <text class="al" x="608" y="705">view 0, view 3 rgb</text>
+        <path class="w" d="M800,570 V712" marker-end="url(#ah)"/>
+        <text class="al" x="808" y="645">rgb_edges,</text>
+        <text class="al" x="808" y="658">rgb_profile [23:0]</text>
+        <path class="w" d="M150,575 H170 V752 H640" marker-end="url(#ah)"/>
+        <text class="al" x="178" y="746">view_sel[1:0]</text>
+        <!-- mux → VGA -->
+        <path class="w" d="M860,741 H920" marker-end="url(#ah)"/>
+        <text class="al" x="890" y="735" text-anchor="middle">data[29:0]</text>
+        <path class="w" d="M1100,741 H1130" marker-end="url(#ah)"/>
+        <!-- video_out handshake with the controller -->
+        <path class="w" d="M360,700 V784 H1010 V770" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="al" x="685" y="778" text-anchor="middle">sop, eop, valid →   ← ready</text>
+        <!-- vblank → cdc_latch -->
+        <path class="w" d="M420,693 H1265 V440 H1235" marker-end="url(#ah)"/>
+        <text class="al" x="1258" y="686" text-anchor="end">vblank → update_ok</text>
+      </svg>
+    </div>
+    <figcaption>The picture is read twice: port A feeds key finding at 50 MHz, port B feeds the screen at 25 MHz. Nothing else is shared between the clocks except three crossings, all marked in red: the 367-bit result bundle through <code>cdc_latch</code> (copied during vertical blanking), and the edge map and profile through dual-clock RAMs inside <code>debug_views</code>.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Clock-domain crossings</h2>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>What crosses</th><th>From → to</th><th>Mechanism</th><th>Owner</th></tr></thead>
+        <tbody>
+          <tr><td>Stored picture</td><td>read by both clocks</td><td>Dual-clock ROM: one port per clock. Its contents never change, so nothing can tear.</td><td>Josh</td></tr>
+          <tr><td>Boundaries + lanes (367 bits)</td><td>analysis → pixel</td><td><code>cdc_latch</code>: request/acknowledge toggles through 2-flop synchronisers. The destination copies only when <code>update_ok</code> (vblank) is high, so a frame never mixes two results.</td><td>Audrey</td></tr>
+          <tr><td>Edge map (view 1)</td><td>analysis → pixel</td><td>Dual-clock RAM in <code>edge_frame_ram</code>. Static picture, so a mix of old and new values is possible only for one frame after SW5 or SW4–3 changes.</td><td>Josh</td></tr>
+          <tr><td>Profile (view 2)</td><td>analysis → pixel</td><td>Dual-clock RAM inside <code>debug_views</code>, written during the peak walk. Same argument as the edge map.</td><td>Josh</td></tr>
+          <tr><td>Switches and keys</td><td>board → each clock</td><td>2-flop synchronisers, one set per clock domain that uses the signal.</td><td>Audrey</td></tr>
+          <tr><td><code>thr</code>, <code>min_gap</code></td><td>board → analysis and pixel</td><td>Constants for Pass. From R-V3 they come from KEY3–1/SW0, synchronised separately into both clocks (the picker uses one copy, the threshold line the other).</td><td>agree</td></tr>
+          <tr><td>Vowel</td><td>audio 18.432 MHz → pixel</td><td>Synchroniser or handshake into the game's clock.</td><td>Audrey (with audio side)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="owner-head">
+      <h3><i class="sw josh"></i>Josh: module ports</h3>
+      <p>Image ROMs, key finding (analysis clock) and the two debug views (pixel clock). Indented rows sit inside <code>key_finder</code> or <code>debug_views</code>; only the parent's ports reach the top level.</p>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>Module</th><th>Inputs</th><th>Outputs</th><th>Timing and notes</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="mod">image_rom ×3</td>
+            <td><span class="sig">clk_a, addr_a[16:0]<br>clk_b, addr_b[16:0]</span></td>
+            <td><span class="sig">q_a[7:0], q_b[7:0]</span></td>
+            <td>1-clock read on each port. <code>.mif</code> in Quartus, <code>.hex</code> in simulation. Address = y·320 + x. The SW4–3 3:1 select on <code>q_a</code>/<code>q_b</code> is still to place.</td>
+            <td><span class="chip">MP2</span> <span class="chip todo">select: to do</span></td></tr>
+          <tr><td class="mod">key_finder</td>
+            <td><span class="sig">clk (50 MHz), reset<br>rom_q[7:0]<br>use_sobel<br>thr[19:0], min_gap[8:0]</span></td>
+            <td><span class="sig">rom_addr[16:0]<br>result_valid, edge_count[5:0], edge_list[287:0]<br>lanes_valid, lane_x0[35:0], lane_x1[35:0]<br>prof_wr, prof_wr_x[8:0], prof_wr_val[19:0]<br>edge_valid, edge_val[11:0], edge_x[8:0], edge_y[7:0]</span></td>
+            <td>One result per sweep (76,800 + 2,048 clocks ≈ 1.6 ms). Results hold still until the next <code>result_valid</code> pulse.</td>
+            <td><span class="chip ok">tested</span></td></tr>
+          <tr><td class="mod sub">raster_source</td>
+            <td><span class="sig">rom_q[7:0]</span></td>
+            <td><span class="sig">rom_addr, frame_start, out_valid, out_pixel[7:0], out_x[8:0], out_y[7:0]</span></td>
+            <td>2 clocks from address to pixel; x, y are delayed to match.</td>
+            <td><span class="chip">via tb_key_finder</span></td></tr>
+          <tr><td class="mod sub">edge_1d</td>
+            <td><span class="sig">in_valid, in_pixel[7:0], in_x, in_y</span></td>
+            <td><span class="sig">out_valid, out_val[11:0], out_x, out_y</span></td>
+            <td>1 clock. 4·|p(x) − p(x−1)|, column 0 skipped. ×4 matches the Sobel scale.</td>
+            <td><span class="chip ok">tested</span></td></tr>
+          <tr><td class="mod sub">sobel (2 × conv3x3)</td>
+            <td><span class="sig">in_valid, in_pixel[7:0], in_x, in_y</span></td>
+            <td><span class="sig">out_valid, out_gx[11:0], out_gy[11:0], out_mag[12:0], out_x, out_y</span></td>
+            <td>4 clocks; result is 1 row + 1 column behind, carried as centre coordinates. Two 320-entry line buffers per kernel.</td>
+            <td><span class="chip ok">conv3x3 tested</span> <span class="chip todo">tb_sobel</span></td></tr>
+          <tr><td class="mod sub">col_profile</td>
+            <td><span class="sig">in_valid, in_val[11:0], in_x, in_y, frame_start, rd_x[8:0]</span></td>
+            <td><span class="sig">done, rd_val[19:0]</span></td>
+            <td>Sums rows 155–205. Frame tag instead of clearing. Read latency 1.</td>
+            <td><span class="chip ok">tested</span></td></tr>
+          <tr><td class="mod sub">peak_pick</td>
+            <td><span class="sig">start, thr[19:0], min_gap[8:0], rd_val[19:0], idx[4:0]</span></td>
+            <td><span class="sig">rd_x[8:0], busy, done, count[5:0], pos_of[8:0]</span></td>
+            <td>About W + 3 clocks per walk. Keeps the larger of two peaks closer than <code>min_gap</code>.</td>
+            <td><span class="chip ok">tested</span></td></tr>
+          <tr><td class="mod sub">lane_extract</td>
+            <td><span class="sig">count[5:0], edge_list[287:0]</span></td>
+            <td><span class="sig">valid, lane_x0[35:0], lane_x1[35:0]</span></td>
+            <td>Combinational. Lane l = boundary 1+l to boundary 2+l. Invalid if fewer than 6 boundaries or a lane has zero width.</td>
+            <td><span class="chip ok">tested</span></td></tr>
+          <tr><td class="mod">debug_views</td>
+            <td><span class="sig">clk (25 MHz), x[9:0], y[8:0], x_next, y_next, advance<br>wr_clk, edge_valid, edge_val, edge_x, edge_y<br>prof_wr, prof_wr_x, prof_wr_val<br>edge_count, edge_list, lanes_valid, lane_x0, lane_x1, thr</span></td>
+            <td><span class="sig">rgb_edges[23:0] (view 1)<br>rgb_profile[23:0] (view 2)</span></td>
+            <td>Colours are combinational from the current x, y. RAMs are read at <code>advance ? next : current</code>, so stalls anywhere in a line are safe. List, lanes and <code>thr</code> must already be pixel-clock copies.</td>
+            <td><span class="chip">test pending</span></td></tr>
+          <tr><td class="mod sub">edge_frame_ram</td>
+            <td><span class="sig">wr_clk, wr_en, wr_x[8:0], wr_y[7:0], wr_val[11:0]<br>rd_clk, rd_addr[16:0]</span></td>
+            <td><span class="sig">rd_q[3:0]</span></td>
+            <td>Stores min(15, value ≫ 4). 307 kbit, about 30 M10K. 1-clock read.</td>
+            <td><span class="chip">test pending</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="owner-head">
+      <h3><i class="sw aud"></i>Audrey: module ports</h3>
+      <p>The display chain, the game and the top level. Several start from existing code (MP2 <code>display.sv</code>, the A1 game modules, Lesson 3 IP).</p>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr><th>Module</th><th>Inputs</th><th>Outputs</th><th>Timing and notes</th><th>Starts from</th></tr></thead>
+        <tbody>
+          <tr><td class="mod">top level</td>
+            <td><span class="sig">CLOCK_50, KEY[3:0], SW[9:0]</span></td>
+            <td><span class="sig">VGA pins, HEX5–0, LEDR9–0</span></td>
+            <td>Instantiates everything, makes the clocks and resets, holds the <code>.sdc</code> constraints for all four clocks.</td>
+            <td><span class="chip todo">new</span></td></tr>
+          <tr><td class="mod">video_pll</td>
+            <td><span class="sig">refclk (50 MHz), rst</span></td>
+            <td><span class="sig">outclk_0 (25 MHz), locked</span></td>
+            <td>Behavioural 25 MHz clock in simulation.</td>
+            <td><span class="chip">Lesson 3</span></td></tr>
+          <tr><td class="mod">synchronisers</td>
+            <td><span class="sig">SW4–3, SW5, KEY0 (→ analysis)<br>SW2–1, KEY0 (→ pixel)</span></td>
+            <td><span class="sig">img_sel[1:0], use_sobel, reset_a<br>view_sel[1:0], reset_p</span></td>
+            <td>2-flop per bit, per clock domain. Later also KEY3–1/SW0 for the thresholds.</td>
+            <td><span class="chip">synchroniser.sv</span></td></tr>
+          <tr><td class="mod">video_out</td>
+            <td><span class="sig">clk25, reset, ready, q_b[7:0], data[29:0] (from the mux)</span></td>
+            <td><span class="sig">x[9:0], y[8:0], x_next, y_next, advance<br>addr_b[16:0], grey[7:0], vblank<br>startofpacket, endofpacket, valid</span></td>
+            <td>x, y move on <code>valid &amp; ready</code>; <code>advance</code> is that same signal. Data must stay still while <code>ready</code> is low. Stored pixel = (x≫1, y≫1).</td>
+            <td><span class="chip">MP2 display.sv</span></td></tr>
+          <tr><td class="mod">cdc_latch</td>
+            <td><span class="sig">src_clk, src_valid (= result_valid), src_data[366:0]<br>dst_clk, dst_reset, update_ok (= vblank)</span></td>
+            <td><span class="sig">dst_data[366:0], dst_updated, src_busy</span></td>
+            <td>New results arriving mid-transfer are dropped; the next sweep's result goes instead (one every 1.6 ms).</td>
+            <td><span class="chip">MP2</span></td></tr>
+          <tr><td class="mod">game</td>
+            <td><span class="sig">clk25, reset, beat tick<br>vowel[1:0], vowel_valid (synchronised)<br>lanes_valid</span></td>
+            <td><span class="sig">per-lane state ×4 (countdown level, hit window), score</span></td>
+            <td>At most one lane in its hit window. A hit = the lane's vowel, valid and confident, while the window is open.</td>
+            <td><span class="chip">A1 lane_fsm, note_scheduler, score_unit, tick_gen</span></td></tr>
+          <tr><td class="mod">renderer</td>
+            <td><span class="sig">x, y, grey[7:0]<br>lanes_valid, lane_x0, lane_x1<br>lane states, score</span></td>
+            <td><span class="sig">rgb_game[23:0] (view 0)<br>rgb_masks[23:0] (view 3)</span></td>
+            <td>Lane columns are stored-picture x (0–319); on screen they span 2·x0 to 2·x1.</td>
+            <td><span class="chip todo">new</span></td></tr>
+          <tr><td class="mod">view mux</td>
+            <td><span class="sig">view_sel[1:0], rgb_game, rgb_edges, rgb_profile, rgb_masks</span></td>
+            <td><span class="sig">data[29:0]</span></td>
+            <td>Packs 24-bit {r, g, b} as {r, 2'b00, g, 2'b00, b, 2'b00}.</td>
+            <td><span class="chip todo">new</span></td></tr>
+          <tr><td class="mod">vga_sink.qsys</td>
+            <td><span class="sig">clk (25 MHz), reset<br>video_in: data[29:0], startofpacket, endofpacket, valid</span></td>
+            <td><span class="sig">video_in ready<br>vga conduit → VGA pins</span></td>
+            <td>University Program VGA Controller with its sink exported. Built by <code>make_vga_sink_qsys.tcl</code>; must be added to the <code>.qsf</code>.</td>
+            <td><span class="chip">provided</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Interfaces to agree</h2>
+    <ol class="agree">
+      <li><b>Image select.</b> One SW4–3 select in front of both ROM ports, with <code>img_sel</code> synchronised into both clocks. Decide whether it lives in Josh's ROM wrapper or Audrey's top level.</li>
+      <li><b>Result bundle order.</b> <code>{lanes_valid, lane_x0, lane_x1, edge_count, edge_list}</code> = 1 + 36 + 36 + 6 + 288 = 367 bits, the <code>cdc_latch</code> width.</li>
+      <li><b>Lane coordinates.</b> Stored-picture columns 0–319, lane l covers <code>lane_x0[l]</code> up to but not including <code>lane_x1[l]</code>, packed with lane 0 in the low bits. Screen x = 2 · column.</li>
+      <li><b>Which four keys.</b> K0 = 1: lane 0 starts at the second boundary found. Confirm on both supplied pictures once <code>thr</code> and <code>min_gap</code> are tuned.</li>
+      <li><b>Raster signals for debug_views.</b> <code>x, y, x_next, y_next</code> and <code>advance = valid &amp; ready</code> from <code>video_out</code>. Also when <code>vblank</code> is high: MP2 uses the first 8 pixels of line 0; any window after the last pixel of a frame works.</li>
+      <li><b>Colour format.</b> Every view returns 24-bit <code>{r, g, b}</code>; only the mux packs to 30 bits.</li>
+      <li><b>Analysis clock and reset.</b> <code>key_finder</code> and the write side of <code>debug_views</code> run on <code>CLOCK_50</code> with a reset synchronised to it.</li>
+      <li><b>Threshold source.</b> One set of switches or keys, synchronised into both clocks, so the line drawn in view 2 is the threshold the picker actually used.</li>
+    </ol>
+  </section>
+</div>
+
+</body></html>
