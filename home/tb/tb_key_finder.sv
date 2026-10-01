@@ -1,0 +1,71 @@
+`timescale 1ns/1ps
+/*
+ *  tb_key_finder: the whole key-finding pipeline on a synthetic 64x16 "piano": white keys (220)
+ *  separated by one-pixel dark gaps (40) at columns 6, 16, 26, 36, 46, 56.
+ *
+ *  What each detector must report for a one-pixel dark line at column g:
+ *    Sobel |Gx| at column c is 4*|p(c+1) - p(c-1)|: 4*180 = 720 at c = g-1 and c = g+1, 0 at g.
+ *      Two equal peaks 2 apart; min_gap = 4 merges them and peak_pick keeps the first: g-1.
+ *    1-D 4*|p(c) - p(c-1)|: 720 at c = g and c = g+1 (a plateau); merged, the first is kept: g.
+ *  Summed over rows Y0..Y1 (10 rows) every peak is 7200; thr = 3600 (half of it).
+ *  With K0 = 1 lane l is (b[1+l], b[2+l]). The profile tap must show 7200 at every boundary and 0 on
+ *  a plain key (column 11). Results 2 and 4 are checked so that each comes from a clean sweep (the
+ *  first after reset or after switching detectors may be partial or mixed), which also catches a
+ *  profile that never clears (it would read 14400).
+ */
+module tb_key_finder;
+    localparam int W = 64, H = 16, NMAX = 16, NL = 4, K0 = 1, Y0 = 3, Y1 = 12, GAP = 64;
+    localparam int XW = $clog2(W), NG = 6, PEAK = 720 * (Y1 - Y0 + 1);
+    logic clk = 0; always #10 clk = ~clk;
+    logic reset = 1, use_sobel = 1;
+    logic [$clog2(W*H)-1:0] rom_addr; logic [7:0] rom_q;
+    logic [19:0] thr = 20'(PEAK / 2); logic [XW-1:0] min_gap = XW'(4);
+    logic result_valid, lanes_valid, prof_wr;
+    logic [$clog2(NMAX):0] edge_count; logic [NMAX*XW-1:0] edge_list;
+    logic [NL*XW-1:0] lane_x0, lane_x1; logic [XW-1:0] prof_wr_x; logic [19:0] prof_wr_val;
+
+    key_finder #(.W(W), .H(H), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1), .GAP(GAP)) dut (.*);
+
+    // the picture ROM (one clock of read latency, like image_rom)
+    function automatic int pix(int x, int y); return ((x % 10) == 6) ? 40 : 220; endfunction
+    always @(posedge clk) rom_q <= 8'(pix(int'(rom_addr) % W, int'(rom_addr) / W));
+
+    // results and the profile tap
+    int results = 0; int prof [W];
+    always @(posedge clk) begin
+        if (result_valid) results++;
+        if (prof_wr) prof[prof_wr_x] = int'(prof_wr_val);
+    end
+
+    task automatic check_result(input bit sob);
+        int b [NG];
+        string name;
+        name = sob ? "Sobel" : "1-D";
+        for (int i = 0; i < NG; i++) b[i] = 6 + 10 * i - (sob ? 1 : 0);
+        if (edge_count != NG) $fatal(1, "FAIL: %s: %0d boundaries, expected %0d", name, edge_count, NG);
+        for (int i = 0; i < NG; i++)
+            if (edge_list[i*XW +: XW] != XW'(b[i]))
+                $fatal(1, "FAIL: %s: boundary %0d at %0d, expected %0d", name, i, edge_list[i*XW +: XW], b[i]);
+        if (!lanes_valid) $fatal(1, "FAIL: %s: lanes not valid", name);
+        for (int l = 0; l < NL; l++) begin
+            if (lane_x0[l*XW +: XW] != XW'(b[K0+l]))   $fatal(1, "FAIL: %s: lane %0d starts at %0d, expected %0d", name, l, lane_x0[l*XW +: XW], b[K0+l]);
+            if (lane_x1[l*XW +: XW] != XW'(b[K0+l+1])) $fatal(1, "FAIL: %s: lane %0d ends at %0d, expected %0d", name, l, lane_x1[l*XW +: XW], b[K0+l+1]);
+        end
+        for (int i = 0; i < NG; i++)
+            if (prof[b[i]] != PEAK) $fatal(1, "FAIL: %s: profile[%0d] = %0d, expected %0d", name, b[i], prof[b[i]], PEAK);
+        if (prof[11] != 0) $fatal(1, "FAIL: %s: profile[11] = %0d on a plain key, expected 0", name, prof[11]);
+        $display("%s: %0d boundaries, lanes %0d..%0d, profile peaks %0d", name, edge_count, lane_x0[XW-1:0], lane_x1[NL*XW-1 -: XW], PEAK);
+    endtask
+
+    initial begin
+        `ifdef VERILATOR $dumpfile("waveform.fst"); `else $dumpfile("waveform.vcd"); `endif
+        $dumpvars();
+        repeat (5) @(posedge clk); reset = 0;
+        wait (results == 2); @(negedge clk); check_result(1);
+        use_sobel = 0;
+        wait (results == 4); @(negedge clk); check_result(0);
+        $display("ALL TESTS PASSED: tb_key_finder");
+        $finish;
+    end
+    initial begin #2_000_000; $fatal(1, "FAIL: timeout, only %0d results", results); end
+endmodule
