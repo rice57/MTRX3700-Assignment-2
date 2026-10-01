@@ -57,6 +57,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/score_unit.sv
 # ---- Image processing (Josh) ----
 # Not instantiated until the A2 top level exists; listed now so Quartus analyses them.
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/image_rom.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/picture_roms.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/raster_source.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/edge_1d.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/conv3x3.sv

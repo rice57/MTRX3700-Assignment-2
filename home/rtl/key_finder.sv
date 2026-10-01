@@ -17,8 +17,10 @@
  *  stream reaches the profile. Both report the column of the edge in their out_x (Sobel carries the
  *  centre coordinate through its one-row, one-column delay), so the boundary positions need no
  *  correction for the detector's latency. Sobel outputs interior columns 1..W-2 only, so the profile
- *  is complete at column W-2 (X_LAST); the 1-D detector's extra column W-1 arrives one clock after
- *  `done`, long before the picker reads that column.
+ *  is complete at column W-2 (X_LAST). The 1-D detector's column W-1 is dropped so both detectors
+ *  write exactly the same columns: col_profile's frame tag is one bit, so a column that is skipped
+ *  for two sweeps would read an old sum again (after a 1-D -> Sobel switch, column W-1 would show a
+ *  stale 1-D value on every second sweep).
  *
  *  Rows Y0..Y1 are the band below the black keys: there only the white-key gaps are vertical edges.
  *  For the two supplied pictures stretched to 320x240 that band is about rows 148..211, so the
@@ -76,7 +78,7 @@ module key_finder #(
 
     // SW5: pick one whole stream (valid, value and coordinates together)
     logic e_valid; logic [11:0] e_val; logic [XW-1:0] e_x; logic [YW-1:0] e_y;
-    assign e_valid = use_sobel ? s_valid : d_valid;
+    assign e_valid = use_sobel ? s_valid : (d_valid && d_x != XW'(W-1));   // columns 1..W-2 from both
     assign e_val   = use_sobel ? s_gx    : d_val;      // |Gx|: vertical edges only
     assign e_x     = use_sobel ? s_x     : d_x;
     assign e_y     = use_sobel ? s_y     : d_y;
