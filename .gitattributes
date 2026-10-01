@@ -1,0 +1,19 @@
+# Normalise line endings so Windows and macOS group members do not produce
+# whole-file diffs on every commit.
+* text=auto
+
+*.v    text
+*.sv   text
+*.svh  text
+*.qsf  text
+*.qpf  text
+*.sdc  text
+*.md   text
+*.py   text
+
+# Binary: never try to merge or diff these as text.
+*.sof  binary
+*.pof  binary
+*.pdf  binary
+*.fst  binary
+*.vcd  binary
