@@ -51,7 +51,12 @@ module key_finder #(
     // the profile, for the profile view (written in this clock, read in the pixel clock)
     output logic                       prof_wr,
     output logic [$clog2(W)-1:0]       prof_wr_x,
-    output logic [19:0]                prof_wr_val
+    output logic [19:0]                prof_wr_val,
+    // the selected edge stream (the one the profile sums), for the edge-map view (view 1)
+    output logic                       edge_valid,
+    output logic [11:0]                edge_val,
+    output logic [$clog2(W)-1:0]       edge_x,
+    output logic [$clog2(H)-1:0]       edge_y
 );
     localparam int XW = $clog2(W), YW = $clog2(H);
 
@@ -75,6 +80,7 @@ module key_finder #(
     assign e_val   = use_sobel ? s_gx    : d_val;      // |Gx|: vertical edges only
     assign e_x     = use_sobel ? s_x     : d_x;
     assign e_y     = use_sobel ? s_y     : d_y;
+    assign edge_valid = e_valid;  assign edge_val = e_val;  assign edge_x = e_x;  assign edge_y = e_y;
 
     // ---- column profile over rows Y0..Y1 ----
     logic prof_done; logic [XW-1:0] prof_rd_x; logic [19:0] prof_rd_val;

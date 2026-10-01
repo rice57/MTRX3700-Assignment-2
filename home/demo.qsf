@@ -65,6 +65,8 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/col_profiles.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/peak_pick.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/lane_extract.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/key_finder.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/edge_frame_ram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/debug_views.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/cdc_latch.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video_pll.sv
 # The three pictures, one .mif each (SW4-3 selects). On demo day the tutor's photo

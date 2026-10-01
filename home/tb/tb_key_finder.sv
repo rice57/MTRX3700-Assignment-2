@@ -23,6 +23,7 @@ module tb_key_finder;
     logic result_valid, lanes_valid, prof_wr;
     logic [$clog2(NMAX):0] edge_count; logic [NMAX*XW-1:0] edge_list;
     logic [NL*XW-1:0] lane_x0, lane_x1; logic [XW-1:0] prof_wr_x; logic [19:0] prof_wr_val;
+    logic edge_valid; logic [11:0] edge_val; logic [XW-1:0] edge_x; logic [$clog2(H)-1:0] edge_y;
 
     key_finder #(.W(W), .H(H), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1), .GAP(GAP)) dut (.*);
 
@@ -35,6 +36,20 @@ module tb_key_finder;
     always @(posedge clk) begin
         if (result_valid) results++;
         if (prof_wr) prof[prof_wr_x] = int'(prof_wr_val);
+    end
+
+    // every sample of the exported edge stream must match the selected detector, computed here from
+    // the picture (the lines are vertical, so the row does not matter):
+    //   Sobel |Gx| at x = 4*|p(x+1) - p(x-1)|,   1-D at x = 4*|p(x) - p(x-1)|
+    int edge_samples = 0;
+    always @(posedge clk) if (edge_valid) begin : chk_edge
+        int a, b, expect_v;
+        a = use_sobel ? pix(int'(edge_x) + 1, 0) : pix(int'(edge_x), 0);
+        b = pix(int'(edge_x) - 1, 0);
+        expect_v = 4 * ((a > b) ? a - b : b - a);
+        if (edge_val != expect_v)
+            $fatal(1, "FAIL: %s edge stream at (%0d,%0d) = %0d, expected %0d", use_sobel ? "Sobel" : "1-D", edge_x, edge_y, edge_val, expect_v);
+        edge_samples++;
     end
 
     task automatic check_result(input bit sob);
@@ -64,7 +79,8 @@ module tb_key_finder;
         wait (results == 2); @(negedge clk); check_result(1);
         use_sobel = 0;
         wait (results == 4); @(negedge clk); check_result(0);
-        $display("ALL TESTS PASSED: tb_key_finder");
+        if (edge_samples == 0) $fatal(1, "FAIL: the edge stream never produced a sample");
+        $display("ALL TESTS PASSED: tb_key_finder (%0d edge samples checked)", edge_samples);
         $finish;
     end
     initial begin #2_000_000; $fatal(1, "FAIL: timeout, only %0d results", results); end
