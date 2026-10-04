@@ -56,7 +56,7 @@ module edge_frame_ram #(
         a1  <= AW'(wr_y) * AW'(W) + AW'(wr_x);
         d1  <= (scaled > VW'(MAXV)) ? DW'(MAXV) : DW'(scaled);
     end
-    always_ff @(posedge wr_clk) if (we1) mem[a1] <= d1;     // the RAM write on its own (clean M10K inference)
+    always_ff @(posedge wr_clk) begin if (we1) mem[a1] <= d1; end     // the RAM write on its own (clean M10K inference)
 
-    always_ff @(posedge rd_clk) rd_q <= mem[rd_addr];
+    always_ff @(posedge rd_clk) begin rd_q <= mem[rd_addr]; end
 endmodule

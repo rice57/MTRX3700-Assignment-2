@@ -1,9 +1,7 @@
 `timescale 1ns/1ps
 /*
- *  key_finder.sv -- find the piano keys in the stored picture (R-V0 .. R-V2), all in one clock
- *  domain. Built from Mini-Project 2's barcode_reader with the decoder replaced by lane extraction
- *  and a second edge detector added:
- *
+ *  key_finder.sv - find the piano keys in the stored picture, all in one clock
+ *  domain. From MP2 barcode_reader 
  *      image ROM -> raster_source -+-> edge_1d --+
  *                                  |             +-(use_sobel)-> col_profile -> peak_pick -> list -> lane_extract
  *                                  +-> sobel ----+
