@@ -1,21 +1,14 @@
 `timescale 1ns/1ps
 /*
- *  picture_roms.sv -- the three pictures and the SW4-3 picture select (R-V0, view 0's source).
+ *  picture_roms.sv - the three pictures and the SW4-3 picture select
  *
  *      SW4-3 = 0: piano1    1: piano2 (the second supplied picture)    2: photo (the tutor's)    3: piano1
  *
  *  Three image_rom instances, one per .mif, so swapping the tutor's photo is a file swap
- *  (images/photo.mif) and one compile. Each ROM has two read ports on two clocks:
- *    port A -> key_finder (analysis clock)       port B -> video_out (pixel clock)
- *  and the select is applied after the ROMs, separately in each clock domain.
- *
- *  The switches are asynchronous, so `img_sw` is synchronised here into BOTH clocks (two flip-flops
- *  per bit per domain, synchroniser.sv). The two bits settle independently, so for one clock after a
- *  change the select can briefly read 00 or 11 (piano1): one wrong pixel on screen, and at worst one
- *  analysis sweep (1.6 ms) mixing two pictures, whose result is replaced by the next sweep's.
+ *  (images/photo.mif) and one compile.
  *
  *  Memory: 3 x 320 x 240 x 8 bit = 1.84 Mbit (about 180 M10K blocks of the 397).
- *  Latency: 1 clock on each port (the ROM register); the select is combinational after it.
+ *  Latency: 1 clock on each port
  */
 module picture_roms #(
     parameter int    W    = 320,
