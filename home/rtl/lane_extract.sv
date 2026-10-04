@@ -1,20 +1,17 @@
 `timescale 1ns/1ps
 /*
- *  lane_extract.sv -- turn the list of key boundaries into the four game lanes (R-V1).
+ *  lane_extract.sv - turn the list of key boundaries into the four game lanes
  *
- *  peak_pick lists the boundaries left to right. Lane l is the white key between boundary
+ *  peak_pick lists the boundaries left to right - lane l is the white key between boundary
  *  K0+l and boundary K0+l+1:
  *
- *      lane_x0[l] = pos[K0 + l]        lane_x1[l] = pos[K0 + l + 1]        (l = 0..NL-1)
- *
- *  so the lanes are "the four consecutive white keys starting at boundary K0" -- a choice of
- *  WHICH key, stated by the group and fixed for all pictures, never a pixel coordinate. Every
+ *  so the lanes are "the four consecutive white keys starting at boundary K0" - a choice of
+ *  which key, stated by the group and fixed for all pictures - never pixel coordinate. Every
  *  position comes from the picture, so the same setting works for any piano image.
  *
  *  `valid` is 1 only when the list is long enough (count >= K0 + NL + 1) and every lane has a
  *  positive width; otherwise the lane values are stale and must not be used by the game.
  *
- *  Purely combinational: the caller registers the outputs when it publishes a result.
  */
 module lane_extract #(
     parameter int W    = 320,
