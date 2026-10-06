@@ -39,3 +39,18 @@ caught on review, and the final change is `y_data <= W'(acc >>> 2)`.
 | tb_audio_side | level_db and led_bar swapped in the cdc_latch bundle | quiet part reads 0 dB, expected a low non-zero level |
 | tb_audio_side | gate not connected (voice_active stuck at 0) | voice_active is 0 at sample 10080, 480 samples into the tone |
 | tb_audio_side | level fed the sample with the sign bit flipped (offset binary) | voice_active opened in the quiet part (sample 178) |
+
+## Task 3 leftover, codec set-up (6 Oct)
+
+| Bench | Broken copy | Message that catches it |
+|---|---|---|
+| tb_i2c_master | address sent LSB first | write 0: error = 1 for the right address |
+| tb_i2c_master | data byte sent LSB first | write 0: R7 = 0x082, expected 0x041 |
+| tb_i2c_master | master holds SDA low in ACK1 (fakes the ACK) | the slave saw 7 I2C protocol error(s) |
+| tb_i2c_master | write_ready high during the transfer | write_ready came back after 0 clocks; a 3-byte transfer needs about 30 |
+| tb_set_audio_encoder | R7 = 0x042 (I2S, not Left-Justified) | R7 Digital Audio Interface Format = 0x042, expected 0x041 |
+| tb_set_audio_encoder | last command (R9 Active) never sent | R9 Active Control = 0x000, expected 0x001 |
+
+Bench bug caught on the way (AI Statement material): the first tb_i2c_master declared `int n_before = write_count;`
+inside the `initial` block. Such a variable is static, so the initialiser ran once at time 0 and the second write
+was reported as "2 writes". Fixed by declaring and assigning separately.
