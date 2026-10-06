@@ -2,7 +2,8 @@
 """compile_fpga.py, the full Quartus flow: analysis & synthesis, fit, assemble,
 timing analysis.
 
-    python scripts/compile_fpga.py
+    python scripts/compile_fpga.py              # the demo project
+    python scripts/compile_fpga.py audio_top    # another project in this folder
 
 Run this on a machine with Quartus 18.1. Quartus is not available in the Ed
 workspace, so you will need to run this on your own computer or the lab machines.
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import common
 
-PROJECT = "demo"        # rename this if you rename the .qpf/.qsf files
+PROJECT = "demo"        # the default project; another can be named on the command line
 
 # Warning IDs that a clean build of this scaffold produces, and why each one
 # is harmless. The summary at the end of the build filters these out, so
@@ -79,7 +80,68 @@ def worst_slack(sta_report):
     return min(float(s) for s in slacks)
 
 
+# The timing report's summary tables look like:
+#     ; Slow 1100mV 85C Model Setup Summary   ;
+#     +---------+--------+---------------+
+#     ; Clock   ; Slack  ; End Point TNS ;
+#     +---------+--------+---------------+
+#     ; fft_clk ; 41.235 ; 0.000         ;
+TABLE_TITLE_RE = re.compile(r"^; (.*Model (Fmax|Setup|Hold) Summary)\s*;\s*$")
+
+
+def per_clock_timing(sta_report):
+    """{clock: {"fmax": [MHz...], "setup": [ns...], "hold": [ns...]}} over every corner in the report."""
+    result = {}
+    if not sta_report.exists():
+        return result
+    lines = sta_report.read_text(errors="replace").splitlines()
+    i = 0
+    while i < len(lines):
+        m = TABLE_TITLE_RE.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        kind = m.group(2).lower()
+        i += 1
+        seps = 0
+        while i < len(lines) and seps < 3:          # rule, header, rule, then the rows until the closing rule
+            line = lines[i]
+            i += 1
+            if line.startswith("+"):
+                seps += 1
+                continue
+            if seps < 2 or not line.startswith(";"):
+                continue
+            cells = [c.strip() for c in line.strip().strip(";").split(";")]
+            try:
+                if kind == "fmax":                  # ; 143.66 MHz ; 143.66 MHz ; clock ; note ;
+                    clock, value = cells[2], float(cells[0].split()[0])
+                else:                               # ; clock ; slack ; tns ;
+                    clock, value = cells[0], float(cells[1])
+            except (IndexError, ValueError):
+                continue
+            result.setdefault(clock, {"fmax": [], "setup": [], "hold": []})[kind].append(value)
+    return result
+
+
+def print_per_clock(timing):
+    if not timing:
+        common.warn("No per-clock summary tables found in the timing report.")
+        return
+    common.info("Per clock (worst over all corners; Fmax from the slow models):")
+    print(f"   {'clock':<12} {'Fmax (MHz)':>11} {'setup slack (ns)':>17} {'hold slack (ns)':>16}")
+    for clock in sorted(timing):
+        t = timing[clock]
+        fmax  = f"{min(t['fmax']):.2f}"  if t["fmax"]  else "-"
+        setup = f"{min(t['setup']):.3f}" if t["setup"] else "-"
+        hold  = f"{min(t['hold']):.3f}"  if t["hold"]  else "-"
+        print(f"   {clock:<12} {fmax:>11} {setup:>17} {hold:>16}")
+
+
 def main():
+    global PROJECT
+    if len(sys.argv) > 1:
+        PROJECT = sys.argv[1]
     common.chdir_to_project_root()
 
     common.require_tool("quartus_sh", "Install Quartus Prime Lite 18.1 and check it is on your PATH.")
@@ -117,6 +179,9 @@ def main():
         timing_ok = False
     else:
         print(f"{common.C_PASS}Timing met{common.C_OFF}  worst-case slack {slack} ns (all checks, all corners).")
+
+    print_per_clock(per_clock_timing(sta))
+    print()
 
     # Quartus is chatty: even this tiny scaffold compiles with dozens of
     # warnings, all of them explainable (see README). Filter the known-harmless
