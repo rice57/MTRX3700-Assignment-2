@@ -106,15 +106,23 @@ def abort(message, code=1):
 # ---------------------------------------------------------------------------
 
 def collect_verilog_files(*directories):
-    """Every .v/.sv file in the directories given, as a sorted list of paths.
-    Skips hidden files whose name starts with a dot.
+    """Every .v/.sv file in the directories given and all their subfolders, as
+    a sorted list of paths. Skips hidden files whose name starts with a dot.
     """
     found = []
     for directory in directories:
         for suffix in ("*.v", "*.sv"):
-            found += sorted(p for p in Path(directory).glob(suffix)
+            found += sorted(p for p in Path(directory).rglob(suffix)
                             if not p.name.startswith("."))
     return found
+
+
+def rtl_include_dirs():
+    """rtl/ and every folder under it, so `include "x.svh" is found wherever
+    the .svh lives. Verilator takes -I<dir>; ModelSim takes +incdir+<dir>.
+    """
+    return ["rtl"] + sorted(p.as_posix() for p in Path("rtl").rglob("*")
+                            if p.is_dir())
 
 
 def tb_name(path):

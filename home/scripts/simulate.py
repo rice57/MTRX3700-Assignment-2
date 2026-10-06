@@ -87,6 +87,7 @@ def main(args):
     # Verilate: translate the testbench and design into C++:
     result = common.run(["verilator", *common.VERILATOR_FLAGS,
                          "--top", tb, "--Mdir", str(obj_dir),
+                         *[f"-I{d}" for d in common.rtl_include_dirs()],
                          "--cc", *[str(p) for p in rtl], str(tb_file),
                          "--main", "--exe"])
     if result.returncode != 0:

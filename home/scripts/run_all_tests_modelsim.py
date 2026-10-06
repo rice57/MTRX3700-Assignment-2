@@ -81,7 +81,9 @@ def main(argv):
     common.info(f"Compiling {len(sources)} source file(s) from rtl/ and tb/ with vlog")
 
     # Compile the design and all the testbenches in one go:
-    compile_result = common.run(["vlog", "-quiet", "-sv", *sources], cwd=SIM_MODELSIM)
+    compile_result = common.run(["vlog", "-quiet", "-sv",
+                                   *[f"+incdir+../{d}" for d in common.rtl_include_dirs()],
+                                   *sources], cwd=SIM_MODELSIM)
     if compile_result.returncode != 0:
         common.abort(f"{common.C_FAIL}FAIL{common.C_OFF}: compilation errors -- "
                    "fix these before running any test")
