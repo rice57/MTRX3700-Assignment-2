@@ -34,9 +34,10 @@ module tb_fft_pitch_detect;
     logic         pitch_output_valid;
 
     fft_pitch_detect #(.NSamples(NSamples), .W(W)) DUT (
-        .audio_clk(bclk), .fft_clk(fft_clk), .reset(reset),
+        .audio_clk(bclk), .fft_clk(fft_clk), .reset(reset), .audio_reset(reset),
         .audio_input_data(audio_input_data), .audio_input_valid(audio_input_valid),
-        .pitch_output_data(pitch_output_data), .pitch_output_valid(pitch_output_valid));
+        .pitch_output_data(pitch_output_data), .pitch_output_valid(pitch_output_valid),
+        .mag_sq(), .mag_valid());
 
     // ---------------------------------------------------------------- input: one sample per 64 BCLK
     logic [W-1:0] input_signal [NSamples];

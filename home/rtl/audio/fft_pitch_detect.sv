@@ -4,13 +4,17 @@ module fft_pitch_detect # (
 ) (
      input logic audio_clk,
 	 input logic fft_clk,
-	 input logic reset,
+	 input logic reset,        // FFT clock domain (also clears the FIFO)
+	 input logic audio_reset,  // the same reset, synchronised to audio_clk (for the window)
 	 
 	 input logic [W-1:0] audio_input_data,
 	 input logic audio_input_valid,
 	 
 	 output logic [$clog2(NSamples)-1:0] pitch_output_data,
-	 output logic pitch_output_valid 
+	 output logic pitch_output_valid,
+
+	 output logic [W*2:0] mag_sq,   // |X[k]|^2, 1024 contiguous words per frame, bit-reversed k (for band_energy)
+	 output logic mag_valid
 );
 // Clock domain crossing:
 // - Input clock domain is audio_clk (3.072 MHz). This is AUD_BCLK, the 3.072 MHz clock from the WM8731.
@@ -51,7 +55,7 @@ module fft_pitch_detect # (
 	logic                      windowed_valid;
 	window_function #(.W(W), .NSamples(NSamples)) u_window_function (
 		.clk(audio_clk),
-		.reset(reset),
+		.reset(audio_reset),
 		.x_valid(decimated_valid),
 		.x_ready(),
 		.x_data(decimated_data),
@@ -90,8 +94,6 @@ module fft_pitch_detect # (
 		.do_im(do_im)
 	);
 
-	logic           mag_valid;
-	logic   [W*2:0] mag_sq;
 	fft_mag_sq #(.W(W)) u_fft_mag_sq (
 		.clk(fft_clk), 
 		.reset(reset), 

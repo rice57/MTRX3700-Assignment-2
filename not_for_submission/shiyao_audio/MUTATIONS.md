@@ -31,3 +31,11 @@ at unit level.
 
 Also: the earlier headroom plan said `acc[29:14]` divides by 4. It multiplies by 4 (`acc[33:18]` divides by 4);
 caught on review, and the final change is `y_data <= W'(acc >>> 2)`.
+
+## Task 4, audio_side (6 Oct)
+
+| Bench | Broken copy | Message that catches it |
+|---|---|---|
+| tb_audio_side | level_db and led_bar swapped in the cdc_latch bundle | quiet part reads 0 dB, expected a low non-zero level |
+| tb_audio_side | gate not connected (voice_active stuck at 0) | voice_active is 0 at sample 10080, 480 samples into the tone |
+| tb_audio_side | level fed the sample with the sign bit flipped (offset binary) | voice_active opened in the quiet part (sample 178) |
