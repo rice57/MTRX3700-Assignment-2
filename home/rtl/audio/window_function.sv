@@ -13,7 +13,7 @@
  */
 module window_function #(
     parameter int    W         = 16,
-    parameter int    N         = 1024,
+    parameter int    NSamples  = 1024,
     parameter string INIT_FILE = "data/hamming_1024.hex"   // relative to home/, where the test runner and Quartus run
 ) (
     input  logic                clk,
@@ -27,10 +27,10 @@ module window_function #(
 );
     assign x_ready = y_ready;
 
-    logic [15:0] rom [0:N-1];                       // Q1.15 coefficients
+    logic [15:0] rom [0:NSamples-1];                      // Q1.15 coefficients
     initial $readmemh(INIT_FILE, rom);
 
-    logic [$clog2(N)-1:0] n;                        // position in the frame
+    logic [$clog2(NSamples)-1:0] n;                 // position in the frame
     logic [15:0]          w_q;                      // ROM output (registered: M10K)
     logic signed [W-1:0]  x_q;
     logic                 v1;
@@ -48,7 +48,7 @@ module window_function #(
             if (x_valid & x_ready) begin
                 w_q <= rom[n];
                 x_q <= x_data;
-                n   <= (n == $clog2(N)'(N-1)) ? '0 : n + 1'b1;
+                n   <= (n == $clog2(NSamples)'(NSamples-1)) ? '0 : n + 1'b1;
             end
             y_valid <= v1;                                           // stage 2: multiply, drop 15 fraction bits
             if (v1) y_data <= prod[W+14:15];
