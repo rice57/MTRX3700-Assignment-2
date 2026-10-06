@@ -76,6 +76,8 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/video_pll.sv
 set_global_assignment -name MIF_FILE images/piano1.mif
 set_global_assignment -name MIF_FILE images/piano2.mif
 set_global_assignment -name MIF_FILE images/photo.mif
+# Hamming window ROM contents, read by window_function with $readmemh (relative to home/).
+set_global_assignment -name SOURCE_FILE data/hamming_1024.hex
 
 # NOTE: ed_lesson_originals/ is deliberately NOT listed. It holds unmodified
 # Ed Lesson sources kept for attribution (brief 2.4), three of which are
