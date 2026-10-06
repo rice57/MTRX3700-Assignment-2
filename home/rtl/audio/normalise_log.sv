@@ -26,8 +26,8 @@ module normalise_log #(
     localparam int LOG_INT_W  = $clog2(BAND_W);
     localparam int LOG_W      = LOG_INT_W + LOG_FRAC;
     localparam int LOG_SUM_W  = LOG_W + $clog2(NBands) + 1;
-    localparam int RECIP_SHIFT = 20;
-    localparam int RECIP_MULT = ((1 << RECIP_SHIFT) + NBands/2) / NBands;
+    localparam int RECIP_SHIFT = 20; // number of bits to shift the reciprocal of NBands, to get a fixed-point multiplier
+    localparam int RECIP_MULT = ((1 << RECIP_SHIFT) + NBands/2) / NBands; // fixed-point multiplier for 1/NBands, rounded
 
     function automatic logic [LOG_W-1:0] log2_approx(input logic [BAND_W-1:0] value);
         logic [LOG_INT_W-1:0] msb;
@@ -61,7 +61,7 @@ module normalise_log #(
     int feature_offset;
 
     assign log2_current = log2_approx(band_latched[band_index]);
-    assign log_sum_times_recip = log_sum * (LOG_SUM_W+RECIP_SHIFT+1)'(RECIP_MULT);
+    assign log_sum_times_recip = log_sum * (LOG_SUM_W+RECIP_SHIFT+1)'(RECIP_MULT); 
     assign feature_offset = int'(log2_band[band_index]) - int'(log_mean) + (1 << (FW-1));
 
     always_ff @(posedge clk) begin

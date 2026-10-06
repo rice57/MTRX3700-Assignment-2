@@ -66,7 +66,7 @@ module tb_normalise_log #(
             logs[band] = ref_log(band_sum[band]);
             log_sum += logs[band];
         end
-        mean_log = log_sum / NBands;
+        mean_log = log_sum / longint'(NBands);
         for (int band = 0; band < NBands; band++) begin
             offset_feature = logs[band] - mean_log + (1 << (FW-1));
             if (offset_feature < 0) offset_feature = 0;

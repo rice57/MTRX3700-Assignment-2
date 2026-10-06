@@ -39,10 +39,10 @@ module tb_band_energy;
     e = '0;
     for (int i = 0; i < NSamples; i++) begin
       kk = bitrev(NBits'(i));
-      if (!kk[NBits-1]) spec[kk] = frame_data[i];
+      if (!kk[NBits-1]) spec[kk[NBits-2:0]] = frame_data[i];
     end
     for (int k = 0; k < 512; k++) begin               // natural order
-      entry = mel_map_entry(k);
+      entry = MEL_ROM[k];
       if (entry[MEL_ENTRY_W-1]) begin
         seg  = int'(entry[MEL_WBITS +: MEL_SEG_W]);
         rise = (64'(spec[k]) * 64'(entry[MEL_WBITS-1:0])) >> MEL_WBITS;
