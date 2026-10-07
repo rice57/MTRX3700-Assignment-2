@@ -19,6 +19,10 @@ set_global_assignment -name LAST_QUARTUS_VERSION "18.1.0 Lite Edition"
 # ---- Design files ----
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/audio_top.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/audio_side.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/audio_features.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/band_energy.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/normalise_log.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/classifier.sv
 set_global_assignment -name VERILOG_FILE rtl/audio/pll/adc_pll.v
 set_global_assignment -name VERILOG_FILE rtl/audio/pll/i2c_pll.v
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/set_audio_encoder.sv
@@ -51,6 +55,10 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/seven_seg.sv
 
 # Hamming window ROM contents, read by window_function with $readmemh (path relative to home/).
 set_global_assignment -name SOURCE_FILE data/hamming_1024.hex
+# Included by band_energy and classifier (the folder is on the search path below).
+set_global_assignment -name SOURCE_FILE rtl/audio/mel_map.svh
+set_global_assignment -name SOURCE_FILE rtl/audio/templates.svh
+set_global_assignment -name SEARCH_PATH rtl/audio
 
 set_global_assignment -name SDC_FILE audio_top.sdc
 

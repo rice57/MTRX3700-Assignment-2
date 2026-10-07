@@ -71,7 +71,7 @@ def main(argv):
         steps = [
             ["verilator", *common.VERILATOR_FLAGS,
              "--top", tb_name, "--Mdir", str(obj_dir),
-             *[f"-I{d}" for d in common.rtl_include_dirs()],
+             *[f"-I{d}" for d in common.include_dirs()],
              "--cc", *[str(p) for p in rtl], str(tb_file),
              "--main", "--exe"],
             ["make", "-s", "-C", str(obj_dir), "-f", f"V{tb_name}.mk", f"V{tb_name}"],

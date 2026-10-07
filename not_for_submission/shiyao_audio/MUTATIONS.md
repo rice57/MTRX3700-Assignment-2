@@ -54,3 +54,19 @@ caught on review, and the final change is `y_data <= W'(acc >>> 2)`.
 Bench bug caught on the way (AI Statement material): the first tb_i2c_master declared `int n_before = write_count;`
 inside the `initial` block. Such a variable is static, so the initialiser ran once at time 0 and the second write
 was reported as "2 writes". Fixed by declaring and assigning separately.
+
+## Integration step: audio_to_game, classifier in audio_side (7 Oct)
+
+| Bench | Broken copy | Message that catches it |
+|---|---|---|
+| tb_audio_to_game | never disarms (a pulse per good result) | unexpected vowel_valid (vowel 2): 1 pulse(s) expected so far |
+| tb_audio_to_game | counts rejected results | pulse 0: vowel = 1, expected 2 |
+| tb_audio_to_game | no re-arm when the gate closes | pulse 1: vowel = 3, expected 1 |
+| tb_audio_to_game | CONFIRM off by one | unexpected vowel_valid (vowel 2): 0 pulse(s) expected so far |
+| tb_audio_to_game | sends while the gate is shut (only visible at CONFIRM = 1) | CONFIRM = 1 copy: 10 pulses, expected 6 |
+| tb_audio_side | classifier enable tied to 1 | classifier enable = 1 but voice_active = 0 |
+
+Two benches that missed at first (AI Statement material): the shut-gate send was invisible at CONFIRM = 3 (the count is
+held at 0, so the term is redundant there), fixed with a second CONFIRM = 1 copy; and "every shut-gate result is
+rejected" passed with the classifier always enabled, because the placeholder templates reject noise anyway. Fixed by
+checking the enable wiring directly.

@@ -14,8 +14,10 @@ module rng_tb;
     reg  [1:0] level;
     wire [3:0] random_value;
 
+    reg        rst;
     rng #(.SEED(340)) dut (
         .clk          (clk),
+        .rst          (rst),
         .level        (level),
         .random_value (random_value)
     );
@@ -75,6 +77,11 @@ module rng_tb;
     initial begin : test_cases
 
         for (l = 0; l < 4; l = l + 1) seen[l] = 16'b0;
+        // Load the seed: without a reset the LFSR starts at all zeros, the one state an XOR LFSR
+        // never leaves, and every test below would see a constant.
+        rst = 1'b1;
+        @(posedge clk); @(posedge clk);
+        @(negedge clk) rst = 1'b0;
 
         // --- Test 1: every level stays inside its declared range ----------
         // 400 samples per level is far more than the LFSR's visible cycle at

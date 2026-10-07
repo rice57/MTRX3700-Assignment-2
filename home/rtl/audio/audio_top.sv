@@ -9,7 +9,8 @@
  *  Board:
  *    KEY0     reset (held in reset until adc_pll locks); synchronised into fft_clk here
  *    HEX5-3   peak FFT bin 0..511       HEX1-0  level in dB 0..99
- *    HEX2     dark when the gate is shut; a dash while voice_active (the vowel will go here)
+ *    HEX2     the vowel 0 ee, 1 ah, 2 oo, 3 aw; dark unless voice_active && !reject (a shut gate does not
+ *             clear the classifier's result, so blank on the gate and reject, never on result alone)
  *    LEDR9-0  envelope bar, 6 dB per LED
  *  The displays are driven from fft_clk registers (bcd_encoder reads are registered).
  */
@@ -40,12 +41,15 @@ module audio_top (
     logic        voice_active;
     logic [6:0]  level_db;
     logic [9:0]  led_bar;
+    logic [1:0]  result;
+    logic        reject;
     audio_side #(.W(16), .NSamples(1024)) u_audio (
         .fft_clk(fft_clk), .reset_f(reset_f), .i2c_clk(i2c_clk),
         .AUD_BCLK(AUD_BCLK), .AUD_ADCLRCK(AUD_ADCLRCK), .AUD_ADCDAT(AUD_ADCDAT),
         .FPGA_I2C_SCLK(FPGA_I2C_SCLK), .FPGA_I2C_SDAT(FPGA_I2C_SDAT),
         .peak_k(peak_k), .peak_valid(), .mag(), .mag_valid(),
-        .voice_active(voice_active), .level_db(level_db), .led_bar(led_bar), .level_updated());
+        .voice_active(voice_active), .level_db(level_db), .led_bar(led_bar), .level_updated(),
+        .result(result), .confidence(), .reject(reject), .result_valid());
 
     // ---------------------------------------------------------------- displays
     // peak_k is always < 512 (fft_find_peak ignores the mirrored half), so 9 bits address the BCD table:
@@ -61,8 +65,7 @@ module audio_top (
     seven_seg u_hex1 (.bcd(db_bcd[7:4]),    .blank(1'b0), .segments(HEX1));
     seven_seg u_hex0 (.bcd(db_bcd[3:0]),    .blank(1'b0), .segments(HEX0));
 
-    // HEX2: seven_seg has no dash, so drive the segments directly (active low, segment g = bit 6).
-    always_ff @(posedge fft_clk) HEX2 <= voice_active ? 7'b0111111 : 7'b1111111;
+    seven_seg u_hex2 (.bcd({2'b00, result}), .blank(!voice_active || reject), .segments(HEX2));
 
     always_ff @(posedge fft_clk) LEDR <= led_bar;
 endmodule

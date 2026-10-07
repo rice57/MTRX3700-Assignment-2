@@ -7,6 +7,8 @@
  *      audio_level        level, noise floor, the gate (voice_active), level in dB, LED bar          BCLK
  *      fft_pitch_detect   low-pass + keep 1 in 4 (12 kHz), Hamming window, FIFO (BCLK -> fft_clk),
  *                         1024-point FFT, mag^2, peak bin                                            both
+ *      audio_features     24 Mel band energies, log2, minus their mean (Amelia)                      fft_clk
+ *      classifier         nearest template + vote, enabled by the gate (provided; templates.svh)      fft_clk
  *
  *  What the top level (Audrey) provides:
  *    fft_clk = 18.432 MHz from adc_pll, with reset_f already synchronised to it; the same clock drives AUD_XCK.
@@ -17,6 +19,9 @@
  *               (for Amelia's band_energy)
  *    voice_active  the gate: 1 while the level is 12 dB above the noise floor (HEX2 blank when 0)
  *    level_db   0..99 (HEX1-0), led_bar (LEDR9-0); both change together, level_updated pulses when they do
+ *    result     the voted vowel 0 ee, 1 ah, 2 oo, 3 aw, with confidence and reject, new with each result_valid
+ *               pulse (one per frame, ALSO while the gate is closed: then reject = 1). HEX2 shows result only
+ *               while voice_active && !reject. For the game, audio_to_game turns this into one event per note.
  *
  *  Clock-domain crossings inside: the samples (dual-clock FIFO in fft_pitch_detect), voice_active (2-flop
  *  synchroniser), {level_db, led_bar} (cdc_latch handshake, so the 17 bits always arrive as one value), and
@@ -26,7 +31,11 @@
  */
 module audio_side #(
     parameter int W        = 16,
-    parameter int NSamples = 1024
+    parameter int NSamples = 1024,
+    // Reject if the nearest template is further than DMAX. 65535 is NOT "off": at D = 24 the largest distance
+    // is 24 x 65535, so the default is the largest distance there is (2^22 - 1) and only the d1/d2 ratio
+    // rejects. Calibrate it from the enrolment recordings.
+    parameter int DMAX     = (1 << 22) - 1
 ) (
     // clocks and reset from the top level
     input  logic                         fft_clk,        // 18.432 MHz, also AUD_XCK
@@ -46,7 +55,11 @@ module audio_side #(
     output logic                         voice_active,
     output logic [6:0]                   level_db,
     output logic [9:0]                   led_bar,
-    output logic                         level_updated
+    output logic                         level_updated,
+    output logic [1:0]                   result,
+    output logic [7:0]                   confidence,
+    output logic                         reject,
+    output logic                         result_valid
 );
     // ---------------------------------------------------------------- codec setup (i2c_clk)
     set_audio_encoder u_codec_setup (.i2c_clk(i2c_clk), .I2C_SCLK(FPGA_I2C_SCLK), .I2C_SDAT(FPGA_I2C_SDAT));
@@ -79,6 +92,18 @@ module audio_side #(
         .audio_input_data(sample), .audio_input_valid(sample_valid),
         .pitch_output_data(peak_k), .pitch_output_valid(peak_valid),
         .mag_sq(mag), .mag_valid(mag_valid));
+
+    // ---------------------------------------------------------------- features and vowel (fft_clk)
+    logic [23:0][15:0] feature;
+    logic              feature_valid;
+    audio_features #(.NSamples(NSamples), .W(W*2+1), .NBands(24), .FW(16)) u_features (
+        .clk(fft_clk), .reset(reset_f), .mag(mag), .mag_valid(mag_valid),
+        .busy(), .feature(feature), .feature_valid(feature_valid));
+
+    classifier #(.D(24), .FW(16), .NCLASS(4), .NT(4), .M(5), .DMAX(DMAX)) u_classifier (
+        .clk(fft_clk), .reset(reset_f), .enable(voice_active),
+        .feature_valid(feature_valid), .feature(feature),
+        .result(result), .confidence(confidence), .reject(reject), .result_valid(result_valid));
 
     // ---------------------------------------------------------------- crossings into fft_clk
     synchroniser u_sync_voice (.clk(fft_clk), .x(voice_active_b), .y(voice_active));

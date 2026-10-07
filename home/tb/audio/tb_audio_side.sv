@@ -13,7 +13,10 @@
  *    - mag_valid is high for exactly 1024 consecutive clocks per frame (the stream band_energy reads),
  *    - level_db reads low in the quiet part, and in the tone part is within the recipe's error of
  *      20 log10(mean |x|) (it reads 0 to 2.23 dB low; 1 dB more is allowed for the level's ripple),
- *    - led_bar lights LED i when floor(log2(mean |x|)) >= 6 + i.
+ *    - led_bar lights LED i when floor(log2(mean |x|)) >= 6 + i,
+ *    - the classifier's enable is voice_active on every clock, it gives one result per FFT frame, and every
+ *      result while the gate is shut is rejected.
+ *      Which vowel it names depends on templates.svh, so that is not checked here (the tone is not a vowel).
  *  Expected values come from the .hex file itself, not from the design.
  */
 module tb_audio_side;
@@ -63,6 +66,9 @@ module tb_audio_side;
     logic [6:0]  level_db;
     logic [9:0]  led_bar;
     logic        level_updated;
+    logic [1:0]  result;
+    logic [7:0]  confidence;
+    logic        reject, result_valid;
     wire         i2c_sdat;
 
     audio_side #(.W(N), .NSamples(NSamples)) dut (
@@ -70,7 +76,8 @@ module tb_audio_side;
         .AUD_BCLK(bclk), .AUD_ADCLRCK(adclrc), .AUD_ADCDAT(adcdat),
         .FPGA_I2C_SCLK(), .FPGA_I2C_SDAT(i2c_sdat),
         .peak_k(peak_k), .peak_valid(peak_valid), .mag(mag), .mag_valid(mag_valid),
-        .voice_active(voice_active), .level_db(level_db), .led_bar(led_bar), .level_updated(level_updated));
+        .voice_active(voice_active), .level_db(level_db), .led_bar(led_bar), .level_updated(level_updated),
+        .result(result), .confidence(confidence), .reject(reject), .result_valid(result_valid));
 
     // ---------------------------------------------------------------- expected values from the .hex
     real    mean_abs, db_true;
@@ -85,11 +92,23 @@ module tb_audio_side;
     end
 
     // ---------------------------------------------------------------- checks
-    int  peaks_checked = 0, mframes = 0, mrun = 0, updates = 0;
+    int  peaks_checked = 0, mframes = 0, mrun = 0, updates = 0, results = 0, results_shut = 0;
     int  opened_at = -1;
     always @(posedge fft_clk) begin
         if (!reset_f) begin
             if (level_updated) updates++;
+            // the gate drives the classifier (checked directly: whether a shut-gate frame would have been
+            // rejected anyway depends on the templates)
+            if (dut.u_classifier.enable !== voice_active)
+                $fatal(1, "classifier enable = %b but voice_active = %b", dut.u_classifier.enable, voice_active);
+            // classifier: one result per frame; while the gate is shut every result is rejected
+            if (result_valid) begin
+                results++;
+                if (idx < QUIET) begin
+                    results_shut++;
+                    if (!reject) $fatal(1, "result %0d (vowel %0d) not rejected while the gate is shut (sample %0d)", results, result, idx);
+                end
+            end
             // gate
             if (idx < QUIET && voice_active)
                 $fatal(1, "voice_active opened in the quiet part (sample %0d)", idx);
@@ -130,6 +149,10 @@ module tb_audio_side;
         if (peaks_checked < 2) $fatal(1, "only %0d peak frames checked", peaks_checked);
         if (mframes < 5)       $fatal(1, "only %0d mag_valid frames", mframes);
         if (updates < 3)       $fatal(1, "only %0d level updates crossed to fft_clk", updates);
+        if (results < mframes - 1 || results > mframes)
+            $fatal(1, "%0d classifier results for %0d FFT frames, expected one per frame", results, mframes);
+        if (results_shut < 1)  $fatal(1, "no classifier result arrived while the gate was shut");
+        $display("%0d classifier results (%0d while the gate was shut, all rejected)", results, results_shut);
         $display("ALL TESTS PASSED: audio_side");
         $finish;
     end

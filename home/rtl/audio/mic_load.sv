@@ -1,6 +1,6 @@
 `timescale 1ps/1ps
 module mic_load #(parameter N=16) (
-	input bclk, // Assume a 18.432 MHz clock
+	input bclk, // Assume a 3.072 MHz clock
     input adclrc,
 	input adcdat,
     // No ready signal nor handshake: as this module streams live audio data, it cannot be stalled, therefore we only have the valid signal.

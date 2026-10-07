@@ -82,7 +82,7 @@ def main(argv):
 
     # Compile the design and all the testbenches in one go:
     compile_result = common.run(["vlog", "-quiet", "-sv",
-                                   *[f"+incdir+../{d}" for d in common.rtl_include_dirs()],
+                                   *[f"+incdir+../{d}" for d in common.include_dirs()],
                                    *sources], cwd=SIM_MODELSIM)
     if compile_result.returncode != 0:
         common.abort(f"{common.C_FAIL}FAIL{common.C_OFF}: compilation errors -- "
