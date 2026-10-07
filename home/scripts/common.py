@@ -117,12 +117,15 @@ def collect_verilog_files(*directories):
     return found
 
 
-def rtl_include_dirs():
-    """rtl/ and every folder under it, so `include "x.svh" is found wherever
-    the .svh lives. Verilator takes -I<dir>; ModelSim takes +incdir+<dir>.
+def include_dirs():
+    """rtl/, tb/ and every folder under them, so `include "x.svh" is found
+    wherever the .svh lives (design headers in rtl/, testbench models in tb/).
+    Verilator takes -I<dir>; ModelSim takes +incdir+<dir>.
     """
-    return ["rtl"] + sorted(p.as_posix() for p in Path("rtl").rglob("*")
-                            if p.is_dir())
+    dirs = []
+    for top in ("rtl", "tb"):
+        dirs += [top] + sorted(p.as_posix() for p in Path(top).rglob("*") if p.is_dir())
+    return dirs
 
 
 def tb_name(path):

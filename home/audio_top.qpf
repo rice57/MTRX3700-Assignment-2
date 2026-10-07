@@ -1,0 +1,4 @@
+# audio_top.qpf -- audio-only bring-up project (Task 6). Settings are in audio_top.qsf.
+
+QUARTUS_VERSION = "18.1"
+PROJECT_REVISION = "audio_top"
