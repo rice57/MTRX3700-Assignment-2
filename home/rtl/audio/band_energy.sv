@@ -21,7 +21,7 @@ module band_energy #(
     parameter int NSamples = 1024,
     parameter int W        = 33,        // width of mag
     parameter int NBands   = 24,        // must equal MEL_NBANDS in mel_map.svh
-    parameter int BAND_W     = W + 7,     // band sum width: W + MEL_ACC_EXTRA (7 for the 24 Mel bands)
+    parameter int BAND_W   = W + 7,     // band sum width: W + MEL_ACC_EXTRA (7 for the 24 Mel bands)
     parameter int NBits    = $clog2(NSamples)
 ) (
     input  logic                         clk,
@@ -55,6 +55,7 @@ module band_energy #(
     // ---- split mag between the two bands ----
     logic [W+MEL_WBITS-1:0] product;
     logic [W-1:0]           rise_share, fall_share;
+
     assign product    = mag * weight;
     assign rise_share = product[MEL_WBITS +: W];         // floor(mag * weight / 2^MEL_WBITS)
     assign fall_share = mag - rise_share;                // the rest: nothing is lost
@@ -68,11 +69,13 @@ module band_energy #(
             acc <= '0;
         end else begin
             if (!k[NBits-1] && in_band) begin            // k < 512 and inside the bands
-                if (seg < MEL_SEG_W'(NBands)) acc[seg]       <= acc[seg]       + BAND_W'(rise_share);
-                if (seg != '0)                acc[seg - 1'b1] <= acc[seg - 1'b1] + BAND_W'(fall_share);
+                if (seg < MEL_SEG_W'(NBands)) 
+                    acc[seg] <= acc[seg] + BAND_W'(rise_share);
+                if (seg != '0)  
+                    acc[seg - 1'b1] <= acc[seg - 1'b1] + BAND_W'(fall_share);
             end
 
-            if (i == NSamples-1) begin
+            if (i == NBits'(NSamples-1)) begin
                 band_valid <= 1'b1;
                 band_sum   <= acc;                       // k = 1023 is in the ignored half, so acc is complete
                 acc        <= '0;
