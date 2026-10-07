@@ -42,7 +42,7 @@ Demo: Week 9 lab. Report: Mon 12 Oct.
 6. Step 7: swap `game_test_io` for `audio_to_game`, add `adc_pll` and `i2c_pll` (see `audio_top.sv`), and add the audio clocks to the `.sdc` (see `audio_top.sdc`).
 
 **Shiyao**
-1. Commit `scripts/train_templates.py`, then PR `shiyao/audio` to main.
+1. PR `shiyao/audio` to main.
 2. Same board session as the recording: tones on HEX5-3 (440 Hz = 038, 1 kHz = 085), dB, gate. Fmax per clock.
 3. Report: Q2(a) the gate, fixed-point table, Q3 waveform.
 
