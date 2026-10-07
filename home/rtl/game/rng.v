@@ -1,3 +1,5 @@
+/* verilator lint_off WIDTHEXPAND */  // A2: lint comments only (the scaled value is deliberately 4 bits)
+/* verilator lint_off WIDTHTRUNC */
 /*
 rng.v
 This module modifies the 10-bit linear feedback shift register (LFSR) from lesson 2 
@@ -45,3 +47,5 @@ module rng #(
     wire [3:0] range = max_val - min_val + 1'b1; 
     assign random_value = min_val + (lfsr % range); // scale the random value based on range
 endmodule
+/* verilator lint_on WIDTHEXPAND */
+/* verilator lint_on WIDTHTRUNC */
