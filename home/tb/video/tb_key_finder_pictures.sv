@@ -3,23 +3,25 @@
  *  tb_key_finder_pictures: key_finder on the two supplied pictures, checked against the Python model.
  *
  *  scripts/key_reference.py computes, bit for bit, the profile and boundaries key_finder should produce
- *  for piano1 and piano2 with each detector, chooses the threshold, and writes thr, min_gap and the
- *  expected boundary lists to images/key_expected.hex. (Run it first, and again whenever the pictures,
- *  rows, threshold or min_gap change.) This bench runs two full-size key_finders side by side, one per
- *  picture, with that thr and min_gap: results 2 with the 1-D detector, then results 4 with Sobel. Each
- *  must match the model exactly -- boundary count, every position, lanes_valid and all four lanes.
+ *  for piano1 and piano2 with each detector (R-V3: normalised profile, two-threshold hysteresis
+ *  picker), and writes thr_lo, thr_hi, min_gap and the expected boundary lists to
+ *  images/key_expected.hex. (Run it first, and again whenever the pictures, rows, thresholds or min_gap
+ *  change.) This bench runs two full-size key_finders side by side, one per picture, with those
+ *  settings: results 2 with the 1-D detector, then results 4 with Sobel. Each must match the model
+ *  exactly -- boundary count, every position, lanes_valid, all four lanes, and the published thresholds.
  *
  *  This is the "compare the notebook's boundaries with the hardware's" step, made automatic.
  *  About 320,000 clocks; waveforms only with +wave (two 320x240 pipelines make a large file).
  */
 module tb_key_finder_pictures;
     localparam int W = 320, H = 240, NMAX = 32, NL = 4, K0 = 1, Y0 = 155, Y1 = 205, GAP = 256;
-    localparam int XW = $clog2(W), AW = $clog2(W * H), NEXP = 2 + 4 * (NMAX + 1);
+    localparam int XW = $clog2(W), AW = $clog2(W * H), NEXP = 3 + 4 * (NMAX + 1);
 
     logic clk = 0; always #10 clk = ~clk;
     logic reset = 1, use_sobel = 0;
     logic [19:0] exp_mem [0:NEXP-1];
-    logic [19:0] thr = '0; logic [XW-1:0] min_gap = '0;
+    logic [7:0] thr_lo = '0, thr_hi = '0; logic [XW-1:0] min_gap = '0;
+    logic [7:0] rlo0, rhi0, rlo1, rhi1;           // thresholds published with each pipeline's result
 
     // ---- two pictures, two pipelines ----
     logic [AW-1:0] addr0, addr1;  logic [7:0] q0, q1;
@@ -34,11 +36,13 @@ module tb_key_finder_pictures;
         .clk_a(clk), .addr_a(addr1), .q_a(q1), .clk_b(clk), .addr_b('0), .q_b());
 
     key_finder #(.W(W), .H(H), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1), .GAP(GAP)) u_kf0 (
-        .clk, .reset, .rom_addr(addr0), .rom_q(q0), .use_sobel, .thr, .min_gap,
+        .clk, .reset, .rom_addr(addr0), .rom_q(q0), .use_sobel, .thr_lo, .thr_hi, .min_gap,
+        .res_thr_lo(rlo0), .res_thr_hi(rhi0), .prof_max(),
         .result_valid(rv0), .edge_count(cnt0), .edge_list(lst0), .lanes_valid(lv0), .lane_x0(a0_0), .lane_x1(a1_0),
         .prof_wr(), .prof_wr_x(), .prof_wr_val(), .edge_valid(), .edge_val(), .edge_x(), .edge_y());
     key_finder #(.W(W), .H(H), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1), .GAP(GAP)) u_kf1 (
-        .clk, .reset, .rom_addr(addr1), .rom_q(q1), .use_sobel, .thr, .min_gap,
+        .clk, .reset, .rom_addr(addr1), .rom_q(q1), .use_sobel, .thr_lo, .thr_hi, .min_gap,
+        .res_thr_lo(rlo1), .res_thr_hi(rhi1), .prof_max(),
         .result_valid(rv1), .edge_count(cnt1), .edge_list(lst1), .lanes_valid(lv1), .lane_x0(a0_1), .lane_x1(a1_1),
         .prof_wr(), .prof_wr_x(), .prof_wr_val(), .edge_valid(), .edge_val(), .edge_x(), .edge_y());
 
@@ -53,7 +57,7 @@ module tb_key_finder_pictures;
                          input logic [NMAX*XW-1:0] lst, input logic lv,
                          input logic [NL*XW-1:0] lx0, input logic [NL*XW-1:0] lx1);
         int base, n; logic exp_lv;
-        base = 2 + combo * (NMAX + 1);
+        base = 3 + combo * (NMAX + 1);
         n = int'(exp_mem[base]);
         if (int'(cnt) != n) $fatal(1, "FAIL: %s: %0d boundaries, model has %0d", name, cnt, n);
         for (int i = 0; i < n; i++)
@@ -81,8 +85,8 @@ module tb_key_finder_pictures;
         `endif
         // written by scripts/key_reference.py; if this file is missing, run that script first
         $readmemh("images/key_expected.hex", exp_mem);
-        thr = exp_mem[0]; min_gap = XW'(exp_mem[1]);
-        $display("thr = %0d, min_gap = %0d (from images/key_expected.hex)", thr, min_gap);
+        thr_lo = 8'(exp_mem[0]); thr_hi = 8'(exp_mem[1]); min_gap = XW'(exp_mem[2]);
+        $display("thr_lo = %0d, thr_hi = %0d, min_gap = %0d (from images/key_expected.hex)", thr_lo, thr_hi, min_gap);
         repeat (5) @(posedge clk); reset = 0;
 
         wait (results0 >= 2 && results1 >= 2); @(negedge clk);
@@ -92,6 +96,8 @@ module tb_key_finder_pictures;
         wait (results0 >= 4 && results1 >= 4); @(negedge clk);
         check("piano1 Sobel", 1, cnt0, lst0, lv0, a0_0, a1_0);
         check("piano2 Sobel", 3, cnt1, lst1, lv1, a0_1, a1_1);
+        if (rlo0 != thr_lo || rhi0 != thr_hi || rlo1 != thr_lo || rhi1 != thr_hi)
+            $fatal(1, "FAIL: published thresholds %0d/%0d and %0d/%0d, expected %0d/%0d", rlo0, rhi0, rlo1, rhi1, thr_lo, thr_hi);
 
         $display("ALL TESTS PASSED: tb_key_finder_pictures");
         $finish;

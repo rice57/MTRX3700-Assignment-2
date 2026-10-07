@@ -5,13 +5,18 @@
  *
  *  What each detector must report for a one-pixel dark line at column g:
  *    Sobel |Gx| at column c is 4*|p(c+1) - p(c-1)|: 4*180 = 720 at c = g-1 and c = g+1, 0 at g.
- *      Two equal peaks 2 apart; min_gap = 4 merges them and peak_pick keeps the first: g-1.
- *    1-D 4*|p(c) - p(c-1)|: 720 at c = g and c = g+1 (a plateau); merged, the first is kept: g.
- *  Summed over rows Y0..Y1 (10 rows) every peak is 7200; thr = 3600 (half of it).
- *  With K0 = 1 lane l is (b[1+l], b[2+l]). The profile tap must show 7200 at every boundary and 0 on
- *  a plain key (column 11). Results 2 and 4 are checked so that each comes from a clean sweep (the
- *  first after reset or after switching detectors may be partial or mixed), which also catches a
- *  profile that never clears (it would read 14400).
+ *    1-D 4*|p(c) - p(c-1)|: 720 at c = g and c = g+1 (a plateau).
+ *  Summed over rows Y0..Y1 (10 rows) every peak is 7200, which is also the maximum, so after
+ *  normalising (R = floor(2^24/7200) = 2330, n = 7200*2330 >> 16 = 255) every peak column is 255 and
+ *  every other column 0. With thr_lo 24 / thr_hi 104:
+ *    Sobel: g-1 and g+1 are two separate runs (g is 0), both accepted, 2 apart; min_gap 4 keeps the
+ *           first (equal values): boundary g-1.
+ *    1-D:   g, g+1 is one run, a plateau; the first column is kept: boundary g.
+ *  With K0 = 1 lane l is (b[1+l], b[2+l]). The normalised profile tap must show 255 at every boundary
+ *  and 0 on a plain key (column 11); prof_max must be 7200 and the published thresholds 24 / 104.
+ *  Results 2 and 4 are checked so that each comes from a clean sweep (the first after reset or after
+ *  switching detectors may be partial or mixed); a raw profile that never cleared would double the
+ *  maximum to 14400.
  */
 module tb_key_finder;
     localparam int W = 64, H = 16, NMAX = 16, NL = 4, K0 = 1, Y0 = 3, Y1 = 12, GAP = 64;
@@ -19,10 +24,11 @@ module tb_key_finder;
     logic clk = 0; always #10 clk = ~clk;
     logic reset = 1, use_sobel = 1;
     logic [$clog2(W*H)-1:0] rom_addr; logic [7:0] rom_q;
-    logic [19:0] thr = 20'(PEAK / 2); logic [XW-1:0] min_gap = XW'(4);
+    logic [7:0] thr_lo = 8'd24, thr_hi = 8'd104; logic [XW-1:0] min_gap = XW'(4);
+    logic [7:0] res_thr_lo, res_thr_hi; logic [19:0] prof_max;
     logic result_valid, lanes_valid, prof_wr;
     logic [$clog2(NMAX):0] edge_count; logic [NMAX*XW-1:0] edge_list;
-    logic [NL*XW-1:0] lane_x0, lane_x1; logic [XW-1:0] prof_wr_x; logic [19:0] prof_wr_val;
+    logic [NL*XW-1:0] lane_x0, lane_x1; logic [XW-1:0] prof_wr_x; logic [7:0] prof_wr_val;
     logic edge_valid; logic [11:0] edge_val; logic [XW-1:0] edge_x; logic [$clog2(H)-1:0] edge_y;
 
     key_finder #(.W(W), .H(H), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1), .GAP(GAP)) dut (.*);
@@ -67,9 +73,12 @@ module tb_key_finder;
             if (lane_x1[l*XW +: XW] != XW'(b[K0+l+1])) $fatal(1, "FAIL: %s: lane %0d ends at %0d, expected %0d", name, l, lane_x1[l*XW +: XW], b[K0+l+1]);
         end
         for (int i = 0; i < NG; i++)
-            if (prof[b[i]] != PEAK) $fatal(1, "FAIL: %s: profile[%0d] = %0d, expected %0d", name, b[i], prof[b[i]], PEAK);
-        if (prof[11] != 0) $fatal(1, "FAIL: %s: profile[11] = %0d on a plain key, expected 0", name, prof[11]);
-        $display("%s: %0d boundaries, lanes %0d..%0d, profile peaks %0d", name, edge_count, lane_x0[XW-1:0], lane_x1[NL*XW-1 -: XW], PEAK);
+            if (prof[b[i]] != 255) $fatal(1, "FAIL: %s: normalised profile[%0d] = %0d, expected 255", name, b[i], prof[b[i]]);
+        if (prof[11] != 0) $fatal(1, "FAIL: %s: normalised profile[11] = %0d on a plain key, expected 0", name, prof[11]);
+        if (prof_max != 20'(PEAK)) $fatal(1, "FAIL: %s: profile maximum %0d, expected %0d", name, prof_max, PEAK);
+        if (res_thr_lo != 8'd24 || res_thr_hi != 8'd104)
+            $fatal(1, "FAIL: %s: published thresholds %0d / %0d, expected 24 / 104", name, res_thr_lo, res_thr_hi);
+        $display("%s: %0d boundaries, lanes %0d..%0d, raw peaks %0d normalised to 255", name, edge_count, lane_x0[XW-1:0], lane_x1[NL*XW-1 -: XW], PEAK);
     endtask
 
     initial begin

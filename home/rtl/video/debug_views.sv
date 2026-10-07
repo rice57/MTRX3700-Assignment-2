@@ -4,13 +4,14 @@
  *
  *    View 1, edge map: brightness = edge strength at that pixel, from edge_frame_ram. It shows
  *      whichever detector SW5 selects, because the RAM is written from the stream the profile sums.
- *    View 2, column profile: one bar per picture column (2 screen pixels wide), height
- *      profile >> PSHIFT lines from the bottom; a red line at the threshold; the boundaries the
- *      picker found in green (the bar turns green at those columns); the four lanes shaded blue.
+ *    View 2, normalised column profile (R-V3): one bar per picture column (2 screen pixels wide),
+ *      height n + n/2 lines from the bottom, where n = profile / maximum as 0..255 (so the tallest
+ *      column is always 382 lines, whichever picture); the HIGH threshold as a red line and the LOW
+ *      threshold as an orange line, at the same scale; the boundaries the picker found in green (the
+ *      bar turns green at those columns); the four lanes shaded blue.
  *
  *  Scaling: each stored pixel is a 2x2 block on screen (H_RES = 2W, V_RES = 2H), so picture column
- *  cx = x >> 1. With PSHIFT = 7 the largest possible profile (1020 x 51 rows = 52,020) is 406 lines
- *  tall, so a full-strength gap reaches most of the way up the 480-line screen.
+ *  cx = x >> 1.
  *
  *  Raster interface (from the Avalon-ST source that owns x/y): x, y is the pixel being presented now;
  *  x_next, y_next the one after it; `advance` is 1 on a clock edge where x, y move on (valid & ready).
@@ -21,11 +22,12 @@
  *
  *  Inputs from the analysis clock:
  *    edge stream  -> edge_frame_ram (dual-clock RAM)
- *    profile tap  -> prof[] (dual-clock RAM, W x 20 bits); rewritten every sweep with the same values
- *                    for a static picture, so a frame can only show a mix right after SW4-3/SW5 change.
- *  The boundary list and lanes must already be in this clock domain: they come through cdc_latch,
- *  which updates them only in vertical blanking, so one frame never mixes two results. `thr` must be
- *  this domain's copy of the threshold the picker uses (a constant, or switches synchronised here).
+ *    profile tap  -> prof[] (dual-clock RAM, W x 8 bits, the normalised profile); rewritten every sweep
+ *                    with the same values for a static picture, so a frame can only show a mix right
+ *                    after SW4-3/SW5 change.
+ *  The boundary list, lanes and both thresholds must already be in this clock domain: they come
+ *  through cdc_latch with each result, which updates them only in vertical blanking, so one frame
+ *  never mixes two results and the lines drawn are the thresholds that produced those boundaries.
  */
 module debug_views #(
     parameter int H_RES  = 640,
@@ -34,7 +36,6 @@ module debug_views #(
     parameter int H      = 240,
     parameter int NMAX   = 32,
     parameter int NL     = 4,
-    parameter int PSHIFT = 7,        // profile value -> bar height in screen lines
     parameter int ESHIFT = 4         // edge value -> 4-bit grey (see edge_frame_ram)
 ) (
     input  logic                          clk,           // pixel clock
@@ -52,14 +53,15 @@ module debug_views #(
     input  logic [$clog2(H)-1:0]          edge_y,
     input  logic                          prof_wr,
     input  logic [$clog2(W)-1:0]          prof_wr_x,
-    input  logic [19:0]                   prof_wr_val,
+    input  logic [7:0]                    prof_wr_val,
     // results, already in this clock domain (via cdc_latch)
     input  logic [$clog2(NMAX):0]         edge_count,
     input  logic [NMAX*$clog2(W)-1:0]     edge_list,
     input  logic                          lanes_valid,
     input  logic [NL*$clog2(W)-1:0]       lane_x0,
     input  logic [NL*$clog2(W)-1:0]       lane_x1,
-    input  logic [19:0]                   thr,
+    input  logic [7:0]                    thr_lo,
+    input  logic [7:0]                    thr_hi,
     // colours, 8 bits per channel {r, g, b}
     output logic [23:0]                   rgb_edges,     // view 1
     output logic [23:0]                   rgb_profile    // view 2
@@ -85,20 +87,23 @@ module debug_views #(
     assign rgb_edges = {e_q, e_q, e_q, e_q, e_q, e_q};      // 4-bit grey repeated to 8 bits per channel
 
     // ---- view 2: profile copy (written by the analysis clock, read here) ----
-    logic [19:0] prof [0:W-1];
+    logic [7:0] prof [0:W-1];
     always_ff @(posedge wr_clk) if (prof_wr) prof[prof_wr_x] <= prof_wr_val;
-    logic [19:0] p_q;
+    logic [7:0] p_q;
     always_ff @(posedge clk) p_q <= prof[rcx];
 
     // ---- view 2: what is at the current pixel ----
     logic [XW-1:0]  cx;   assign cx = XW'(x >> 1);
     logic [YRW-1:0] up;   assign up = YRW'(V_RES - 1) - y;           // lines above the bottom line
-    logic [19:0] bar_h, thr_h;
-    assign bar_h = p_q >> PSHIFT;
-    assign thr_h = thr >> PSHIFT;
-    logic on_bar, on_thr;
-    assign on_bar = 20'(up) < bar_h;
-    assign on_thr = (20'(up) == thr_h) || (20'(up) == thr_h + 20'd1);   // two lines thick
+    // heights in screen lines: v + v/2, so 255 -> 382 lines
+    logic [9:0] bar_h, hi_h, lo_h;
+    assign bar_h = 10'(p_q)    + 10'(p_q    >> 1);
+    assign hi_h  = 10'(thr_hi) + 10'(thr_hi >> 1);
+    assign lo_h  = 10'(thr_lo) + 10'(thr_lo >> 1);
+    logic on_bar, on_hi, on_lo;
+    assign on_bar = 10'(up) < bar_h;
+    assign on_hi  = (10'(up) == hi_h) || (10'(up) == hi_h + 10'd1);     // two lines thick
+    assign on_lo  = (10'(up) == lo_h) || (10'(up) == lo_h + 10'd1);
 
     logic on_bnd, in_lane, lane_odd;
     always_comb begin
@@ -117,6 +122,7 @@ module debug_views #(
         if (in_lane) rgb_profile = lane_odd ? 24'h183058 : 24'h102040; // the four lanes, alternating
         if (on_bnd)  rgb_profile = 24'h00C000;                         // a boundary the picker found
         if (on_bar)  rgb_profile = on_bnd ? 24'h60FF60 : 24'hFFD020;   // profile bar (green if picked)
-        if (on_thr)  rgb_profile = 24'hFF2020;                         // threshold line
+        if (on_lo)   rgb_profile = 24'hFF9A20;                         // low threshold (keeps a run)
+        if (on_hi)   rgb_profile = 24'hFF2020;                         // high threshold (accepts it)
     end
 endmodule

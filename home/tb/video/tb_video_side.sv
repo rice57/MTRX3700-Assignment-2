@@ -12,8 +12,9 @@
  *    grey    (view 0 source) = the selected picture at (x/2, y/2)
  *    view 1  = min(15, edge >> 4) with the 1-D or Sobel edge computed here (Sobel leaves picture rows 0
  *              and 239 unwritten, so after a switch to Sobel they keep old values and are not checked)
- *    view 2  = the debug_views drawing rules applied to a profile computed here, the threshold, and the
- *              boundary list and lanes from images/key_expected.hex
+ *    view 2  = the debug_views drawing rules applied to a profile computed and normalised here
+ *              (R = floor(2^24/max), n = min(255, P*R >> 16)), both thresholds, and the boundary
+ *              list and lanes from images/key_expected.hex
  *  and then the results themselves (boundary count and list, lanes_valid, lanes) against key_expected.hex.
  *  Throughout, the result outputs may change only on a clock where vblank was high.
  *
@@ -22,13 +23,15 @@
 module tb_video_side;
     localparam int W = 320, H = 240, H_RES = 640, V_RES = 480, NMAX = 32, NL = 4, K0 = 1, Y0 = 155, Y1 = 205;
     localparam int N = W * H, XW = $clog2(W), AW = $clog2(N), XRW = $clog2(H_RES), YRW = $clog2(V_RES);
-    localparam int NEXP = 2 + 4 * (NMAX + 1), VBL = 200, PSHIFT = 7, ESHIFT = 4;
+    localparam int NEXP = 3 + 4 * (NMAX + 1), VBL = 200, ESHIFT = 4, DEF_LO = 24, DEF_HI = 104;
 
     logic clk_a = 0; always #10 clk_a = ~clk_a;       // 50 MHz
     logic clk_p = 0; always #20 clk_p = ~clk_p;       // 25 MHz
     logic reset_a = 1, reset_p = 1;
     logic [1:0] sw_img = 2'd0;  logic sw_sobel = 1'b0;
-    logic [19:0] thr = '0;      logic [XW-1:0] min_gap = '0;
+    logic [2:0] key_n = 3'b111; logic sw_thr = 1'b0;     // threshold keys idle: the defaults stay
+    logic [7:0] thr_lo, thr_hi;  logic [XW-1:0] min_gap = '0;
+    int t_lo = 0, t_hi = 0;                                // the thresholds in key_expected.hex
     logic [XRW-1:0] x = '0, x_next;  logic [YRW-1:0] y = '0, y_next;
     logic advance = 1'b0, vblank = 1'b0;
     logic [AW-1:0] addr_b;
@@ -38,13 +41,15 @@ module tb_video_side;
     logic [$clog2(NMAX):0] edge_count;  logic [NMAX*XW-1:0] edge_list;
     logic [23:0] rgb_edges, rgb_profile;
 
-    video_side #(.W(W), .H(H), .H_RES(H_RES), .V_RES(V_RES), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1)) dut (.*);
+    video_side #(.W(W), .H(H), .H_RES(H_RES), .V_RES(V_RES), .NMAX(NMAX), .NL(NL), .K0(K0), .Y0(Y0), .Y1(Y1),
+                 .DEF_LO(DEF_LO), .DEF_HI(DEF_HI)) dut (.*);
 
     // ---- the pictures, the model's results, and profiles computed here ----
     logic [7:0]  p0 [0:N-1];
     logic [7:0]  p1 [0:N-1];
     logic [19:0] exp_mem [0:NEXP-1];
-    int prof [2][2][W];                                 // [picture][detector][column]
+    int prof [2][2][W];                                 // [picture][detector][column], raw
+    int nprof [2][2][W];                                // normalised, 0..255
 
     function automatic int pixv(int pic, int px, int py);
         return pic ? int'(p1[py * W + px]) : int'(p0[py * W + px]);
@@ -70,11 +75,12 @@ module tb_video_side;
         return {e, e, e, e, e, e};
     endfunction
     function automatic logic [23:0] exp_profile(int pic, int det, int sx, int sy);
-        int base, n, cx, up, bh, th; bit bnd, lane, odd; logic [23:0] c;
-        base = 2 + (pic * 2 + det) * (NMAX + 1);
+        int base, n, cx, up, bh, th, tl; bit bnd, lane, odd; logic [23:0] c;
+        base = 3 + (pic * 2 + det) * (NMAX + 1);
         n = int'(exp_mem[base]);
         cx = sx / 2; up = V_RES - 1 - sy;
-        bh = prof[pic][det][cx] >> PSHIFT; th = int'(thr) >> PSHIFT;
+        bh = nprof[pic][det][cx] + (nprof[pic][det][cx] >> 1);
+        th = t_hi + (t_hi >> 1);  tl = t_lo + (t_lo >> 1);
         bnd = 0; lane = 0; odd = 0;
         for (int i = 0; i < n; i++) if (int'(exp_mem[base + 1 + i]) == cx) bnd = 1;
         if (n >= K0 + NL + 1)
@@ -86,6 +92,7 @@ module tb_video_side;
         if (lane)    c = odd ? 24'h183058 : 24'h102040;
         if (bnd)     c = 24'h00C000;
         if (up < bh) c = bnd ? 24'h60FF60 : 24'hFFD020;
+        if (up == tl || up == tl + 1) c = 24'hFF9A20;
         if (up == th || up == th + 1) c = 24'hFF2020;
         return c;
     endfunction
@@ -156,7 +163,9 @@ module tb_video_side;
 
     task automatic check_results(input int pic, input int det);
         int base, n; bit exp_lv;
-        base = 2 + (pic * 2 + det) * (NMAX + 1);
+        base = 3 + (pic * 2 + det) * (NMAX + 1);
+        if (int'(thr_lo) != t_lo || int'(thr_hi) != t_hi)
+            $fatal(1, "FAIL: pic %0d det %0d: thresholds out %0d / %0d, expected %0d / %0d", pic, det, thr_lo, thr_hi, t_lo, t_hi);
         n = int'(exp_mem[base]);
         if (int'(edge_count) != n) $fatal(1, "FAIL: pic %0d det %0d: %0d boundaries, model has %0d", pic, det, edge_count, n);
         for (int i = 0; i < n; i++)
@@ -194,13 +203,27 @@ module tb_video_side;
         $readmemh("images/piano1.hex", p0);
         $readmemh("images/piano2.hex", p1);
         $readmemh("images/key_expected.hex", exp_mem);  // from scripts/key_reference.py
-        thr = exp_mem[0]; min_gap = XW'(exp_mem[1]);
+        t_lo = int'(exp_mem[0]); t_hi = int'(exp_mem[1]); min_gap = XW'(exp_mem[2]);
+        if (t_lo != DEF_LO || t_hi != DEF_HI)
+            $fatal(1, "FAIL: images/key_expected.hex was made with thresholds %0d / %0d, but video_side starts at %0d / %0d: rerun scripts/key_reference.py with the defaults",
+                   t_lo, t_hi, DEF_LO, DEF_HI);
         for (int pic = 0; pic < 2; pic++)
             for (int det = 0; det < 2; det++)
                 for (int cx = 0; cx < W; cx++) begin
                     prof[pic][det][cx] = 0;
                     for (int cy = Y0; cy <= Y1; cy++) prof[pic][det][cx] += edge_v(pic, det, cx, cy);
                 end
+        for (int pic = 0; pic < 2; pic++)                  // normalise exactly as profile_norm does
+            for (int det = 0; det < 2; det++) begin
+                longint m, r, v;
+                m = 0;
+                for (int cx = 0; cx < W; cx++) if (prof[pic][det][cx] > m) m = prof[pic][det][cx];
+                r = (m < 256) ? 0 : (longint'(1) << 24) / m;
+                for (int cx = 0; cx < W; cx++) begin
+                    v = (longint'(prof[pic][det][cx]) * r) >> 16;
+                    nprof[pic][det][cx] = (v > 255) ? 255 : int'(v);
+                end
+            end
         repeat (5) @(posedge clk_a); reset_a = 0;
         @(posedge clk_p); reset_p = 0;
 
