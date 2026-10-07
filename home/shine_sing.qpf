@@ -1,0 +1,4 @@
+# shine_sing.qpf -- the A2 project. Settings are in shine_sing.qsf.
+
+QUARTUS_VERSION = "18.1"
+PROJECT_REVISION = "shine_sing"

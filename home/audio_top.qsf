@@ -50,8 +50,8 @@ set_global_assignment -name VERILOG_FILE rtl/audio/fft/TwiddleConvert4.v
 set_global_assignment -name VERILOG_FILE rtl/audio/fft/TwiddleConvert8.v
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/synchroniser.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/cdc_latch.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/bcd_encoder.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/seven_seg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/game/bcd_encoder.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/game/seven_seg.sv
 
 # Hamming window ROM contents, read by window_function with $readmemh (path relative to home/).
 set_global_assignment -name SOURCE_FILE data/hamming_1024.hex

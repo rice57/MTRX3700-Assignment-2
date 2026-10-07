@@ -1,4 +1,4 @@
-# Integration plan (7 Oct, evening)
+# Integration plan (7 Oct, night)
 
 Demo: Week 9 lab. Report: Mon 12 Oct.
 
@@ -6,46 +6,52 @@ Demo: Week 9 lab. Report: Mon 12 Oct.
 
 | Part | State |
 |---|---|
-| Audio front end (Shiyao) | Done on `shiyao/audio`: gate, dB, peak bin, features + classifier inside `audio_side`, `audio_to_game` for the game. 12 audio benches pass |
-| Features + classifier (Amelia) | On main, with a placeholder `templates.svh`. Real templates need recordings |
-| Video (Josh) | Done on main |
-| Game + top (Audrey) | `audrey` branch: renderer, view mux, `piano_tiles_game`, `step6_top` (vowel from buttons) |
-| main | Builds again (placeholder templates) |
+| Audio (Shiyao, Amelia) | On main: front end, features, classifier, `audio_to_game`, `audio_top` board project. Placeholder `templates.svh` |
+| Video (Josh) | On main |
+| Game + top (Audrey) | Merged on branch `integration` with the A2 top `shine_sing_top`: 42 tests pass |
 
-`shiyao/audio` merged with main passes all 36 tests, with Amelia's `templates.svh`.
+**Audio to game:** `audio_to_game` replaces `game_test_io` (same outputs, pixel clock). One `vowel_valid` per sung note: after 3 non-rejected results with the gate open, then nothing until the gate closes. About 0.34 s, inside the 857 ms hit window.
 
-## The audio to game interface
+## 1. Board test of the audio front end (Shiyao, first)
 
-`audio_to_game` replaces Audrey's `game_test_io`: same outputs (`vowel`, `vowel_valid`) in the pixel clock.
-- One `vowel_valid` per sung note: sent after 3 non-rejected results with the gate open, then nothing until the gate closes. (The classifier gives a result every 85 ms; `piano_tiles_game` counts every pulse as a press.)
-- Latency about 0.34 s, inside the 857 ms hit window.
-- Inputs: `audio_side`'s `voice_active`, `result`, `reject`, `result_valid` (FFT clock).
+`audio_top` in the VM: `python3 scripts/compile_fpga.py audio_top`, program, press KEY0.
 
-## Recording the templates (now; needs only `audio_top`, not the full top)
+| Probe | Expect |
+|---|---|
+| Silence | HEX2 dark, HEX1-0 low (about 15-30), LEDR mostly off |
+| Talk or sing | dB rises, LEDR bar grows, HEX2 lights while the sound lasts |
+| Phone tone 440 Hz / 1 kHz | HEX5-3 = 038 / 085, steady |
+| Stop the sound | HEX2 goes dark within a few ms |
 
-1. In the VM: `git pull`, checkout `shiyao/audio`, open `home/audio_top.qpf`.
-2. SignalTap, clock `fft_clk`. Nodes (in `audio_side:u_audio|classifier:u_classifier`): `feature`, `feature_valid`, `enable`. Storage qualifier: `feature_valid && enable` (one row per frame, gate open). Trigger: `enable` rises, position **Pre**.
-3. `python3 scripts/compile_fpga.py audio_top`, program, then one capture per vowel (ee, ah, oo, aw; the demo singer). Export each as CSV, radix hex.
-4. `python3 scripts/train_templates.py templates.hex ee.csv ah.csv oo.csv aw.csv --rho 0.7` (D = 24 is read from the capture; `--rho 0.7` matches the classifier's 7/10, the script's default is 0.9). It prints a confusion matrix. Commit `templates.svh`, recompile: HEX2 should now name the vowel.
+Write down Fmax and slack per clock (the script prints them). Record templates only once this works.
 
-## Next steps
+## 2. Recording the templates (Amelia + Shiyao)
 
-**Amelia + Shiyao**
-1. Record the templates (above). Calibrate `DMAX` from the same recordings.
+SignalTap (Tools > Signal Tap Logic Analyzer) in `audio_top`:
+1. **Clock:** `fft_clk`. Node Finder filter: *Signal Tap: pre-synthesis*.
+2. **Nodes** (search `*u_classifier*`): `feature`, `feature_valid`, `enable`.
+3. **Sample depth:** 128 (about 11 s of singing; only gate-open frames are stored).
+4. **Storage qualifier:** Conditional, `feature_valid = 1` AND `enable = 1`.
+5. **Trigger:** `enable` rising edge, position **Pre**.
+6. Save, say yes to adding it to the project, compile again, program from the SignalTap window.
+7. Per vowel (ee, ah, oo, aw; the demo singer): Run Analysis, sing until the buffer fills, File > Export > CSV, radix hex (`ee.csv` ...).
+8. `python3 scripts/train_templates.py templates.hex ee.csv ah.csv oo.csv aw.csv --rho 0.7`, check the confusion matrix, commit `rtl/audio/templates.svh`, compile: HEX2 now names the vowel.
 
-**Audrey** (her branch, before it can merge)
-1. Delete the root `rtl/`, `tb/`, `images/` (copies of `home/`).
-2. Move her benches from root `tb/` into `home/tb/`, and `game_test_io.sv` into `home/rtl/`.
-3. Keep one `video_pll.sv` (it is in both `rtl/common/` and `rtl/video/`).
-4. Retire the A1 top: delete `piano_tiles_top` and its benches (`tb_piano_tiles_top`, `top_level_tb`, `level_select_tb`, `note_scheduler_tb`). They fail now that `level_select` is gone and `note_scheduler` has new ports.
-5. Merge main into her branch first (brings `templates.svh` and Amelia's current `classifier.sv`); keep main's `classifier.sv`, not her older copy.
-6. Step 7: swap `game_test_io` for `audio_to_game`, add `adc_pll` and `i2c_pll` (see `audio_top.sv`), and add the audio clocks to the `.sdc` (see `audio_top.sdc`).
+If it never triggers, the gate is not opening: go back to step 1.
 
-**Shiyao**
-1. PR `shiyao/audio` to main.
-2. Same board session as the recording: tones on HEX5-3 (440 Hz = 038, 1 kHz = 085), dB, gate. Fmax per clock.
-3. Report: Q2(a) the gate, fixed-point table, Q3 waveform.
+## 3. The A2 top (done on branch `integration`; Shiyao to PR)
 
-**Everyone**
+`shine_sing_top` = Audrey's `step6_top` with `audio_side` + `audio_to_game` in place of the buttons, plus the audio PLLs. Project `shine_sing.qpf/.qsf/.sdc` (all 5 clocks, asynchronous groups). Audrey's leftovers are fixed and her benches restored. All 42 tests pass; the top lints clean.
+
+Left to do:
+1. PR `integration` to main.
+2. In the VM: `python3 scripts/compile_fpga.py shine_sing`. Check the timing report lists all 5 clocks (the pixel clock comes from `derive_pll_clocks`; if it is missing, send the report).
+3. Audrey: her step 2-4 tops and `tb_key_results` were not restored (step 6 replaces them); say if she wants them back.
+4. Group: her branch had a different `images/photo.*` from Josh's; the one in `home/images/` is Josh's. Confirm which is right.
+
+## 4. Then (everyone)
+
 - System test through the full top (must-have).
+- Calibrate `DMAX` from the recordings.
 - Rehearse the tutor-photo swap (one `.mif`, one compile).
+- Report: Q2(a) the gate, fixed-point table, Q3 waveform (Shiyao).
