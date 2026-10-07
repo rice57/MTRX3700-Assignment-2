@@ -13,7 +13,8 @@ derive_pll_clocks
 # derive_pll_clocks does not find them, so the clocks go on the PLL output nets (names from the Ed
 # pitch-detect build, same files and instance names adc_pll_u / i2c_pll_u). Same as audio_top.sdc.
 create_clock -name fft_clk -period 54.253   [get_nets {adc_pll_u|altpll_component|auto_generated|wire_generic_pll1_outclk}]
-create_clock -name i2c_clk -period 50000.000 [get_nets {i2c_pll_u|altpll_component|auto_generated|wire_generic_pll1_outclk}]
+# i2c_clk is CLOCK_50 / 2500 from a counter in shine_sing_top (i2c_pll could only make 1.17 MHz).
+create_generated_clock -name i2c_clk -source [get_ports CLOCK_50] -divide_by 2500 [get_registers {i2c_clk_r}]
 
 derive_clock_uncertainty
 

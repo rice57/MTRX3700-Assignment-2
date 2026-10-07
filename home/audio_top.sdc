@@ -12,7 +12,8 @@ create_clock -name AUD_BCLK -period 325.520 [get_ports AUD_BCLK]
 #   adc_pll: 50 MHz x 1152 / 3125 = 18.432 MHz -> fft_clk and AUD_XCK
 #   i2c_pll: 50 MHz / 2500        = 20 kHz      -> i2c_clk
 create_clock -name fft_clk -period 54.253   [get_nets {adc_pll_u|altpll_component|auto_generated|wire_generic_pll1_outclk}]
-create_clock -name i2c_clk -period 50000.000 [get_nets {i2c_pll_u|altpll_component|auto_generated|wire_generic_pll1_outclk}]
+# i2c_clk is CLOCK_50 / 2500 from a counter in audio_top (i2c_pll could only make 1.17 MHz).
+create_generated_clock -name i2c_clk -source [get_ports CLOCK_50] -divide_by 2500 [get_registers {i2c_clk_r}]
 
 derive_clock_uncertainty
 
@@ -29,3 +30,5 @@ set_false_path -to   [get_ports {LEDR[*] HEX0[*] HEX1[*] HEX2[*] HEX3[*] HEX4[*]
 set_false_path -from [get_ports {AUD_ADCDAT AUD_ADCLRCK}]
 set_false_path -to   [get_ports {FPGA_I2C_SCLK FPGA_I2C_SDAT}]
 set_false_path -from [get_ports {FPGA_I2C_SDAT}]
+# DEBUG (temporary): the I2C monitor in audio_top samples the bus pins asynchronously.
+set_false_path -to [get_registers {dbg_scl_s[0] dbg_sda_s[0]}]

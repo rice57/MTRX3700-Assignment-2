@@ -5,7 +5,7 @@
  *
  *      clocks_resets    CLOCK_50 = clk_a; video_pll -> 25 MHz clk_p; KEY0 resets, SW2-1 view       (Audrey)
  *      adc_pll          CLOCK_50 -> 18.432 MHz fft_clk, also AUD_XCK (the codec then makes BCLK)
- *      i2c_pll          CLOCK_50 -> 20 kHz for the codec set-up
+ *      i2c divider      CLOCK_50 / 2500 -> 20 kHz for the codec set-up (a counter: i2c_pll cannot reach 20 kHz)
  *      audio_side       codec, gate, dB, peak bin, features, classifier                  BCLK / fft_clk (Shiyao, Amelia)
  *      audio_to_game    one vowel_valid per sung note, fft_clk -> clk_p                            (Shiyao)
  *      step6_video      video_side + game + renderer + view mux, Avalon-ST out             clk_a / clk_p (Josh, Audrey)
@@ -61,7 +61,15 @@ module shine_sing_top #(
     // audio clocks (instance names match shine_sing.sdc)
     logic fft_clk, fft_locked, i2c_clk, reset_f;
     adc_pll adc_pll_u (.areset(1'b0), .inclk0(CLOCK_50), .c0(fft_clk), .locked(fft_locked));
-    i2c_pll i2c_pll_u (.areset(1'b0), .inclk0(CLOCK_50), .c0(i2c_clk), .locked());
+    // i2c_pll cannot make 20 kHz on Cyclone V (the fitter builds 1.17 MHz, above the WM8731's 526 kHz I2C limit).
+    // Divide CLOCK_50 instead: toggle every 1250 cycles -> 50 MHz / 2500 = 20 kHz.
+    logic [10:0] i2c_div   = '0;
+    logic        i2c_clk_r = 1'b0;
+    always_ff @(posedge CLOCK_50) begin
+        if (i2c_div == 11'd1249) begin i2c_div <= '0; i2c_clk_r <= ~i2c_clk_r; end
+        else                           i2c_div <= i2c_div + 1'b1;
+    end
+    assign i2c_clk = i2c_clk_r;
     assign AUD_XCK = fft_clk;
     reset_sync u_reset_f (.clk(fft_clk), .arst_n(KEY[0] & fft_locked), .reset(reset_f));
 

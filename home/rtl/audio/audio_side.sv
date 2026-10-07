@@ -104,6 +104,7 @@ module audio_side #(
         .clk(fft_clk), .reset(reset_f), .mag(mag), .mag_valid(mag_valid),
         .busy(), .feature(feature), .feature_valid(feature_valid));
 
+    generate
     if (TEST_VOWEL >= 0) begin : g_test_classifier
         always_ff @(posedge fft_clk) begin
             result_valid <= feature_valid;
@@ -119,6 +120,7 @@ module audio_side #(
             .feature_valid(feature_valid), .feature(feature),
             .result(result), .confidence(confidence), .reject(reject), .result_valid(result_valid));
     end
+    endgenerate
 
     // ---------------------------------------------------------------- crossings into fft_clk
     synchroniser u_sync_voice (.clk(fft_clk), .x(voice_active_b), .y(voice_active));

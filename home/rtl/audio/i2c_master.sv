@@ -1,5 +1,5 @@
 module i2c_master (
-    input  clk,      // The I2C bit clock (SCL runs at this frequency): 20 kHz in the testbench, 100 kHz on the board (the WM8731 should accept up to 400 kHz).
+    input  clk,      // I2C state clock: 20 kHz on the board and in the testbenches. SCL runs at clk / 2 (10 kHz).
 
     output i2c_scl,  // I2C clock
     inout  i2c_sda,  // I2C DATA
@@ -18,90 +18,115 @@ module i2c_master (
 
     output logic error
 );
-
-    logic sda_set;  // sda_set=1 means use high impedance on the I2C data line, so the line is undriven by the master. sda_set=0 means pull-down the I2C data line to a 0 (master drives the line).
-    logic scl_idle; // This indicates when the I2C clock should be idle (=1).
-    
+    /*
+     * Each bit takes two clk cycles, and SCL and SDA both come straight from flip-flops:
+     *
+     *   ph         0     1     0     1
+     *   SCL      --|_____|-----|_____|---   falls at the start of a bit, rises halfway   (posedge flip-flop)
+     *   SDA      ===X===========X=========   changes in the middle of SCL low            (negedge flip-flop)
+     *   ACK read          ^           ^      in the middle of SCL high                   (negedge)
+     *
+     * The lesson version drove SCL = scl_idle | ~clk and changed SDA on the same clock edge that made SCL fall,
+     * so SDA could reach the pin first. On the board that gave false START/STOP conditions and the codec lost
+     * register writes (2 of 11, every time). Here SDA never moves within a quarter bit (25 us) of an SCL edge.
+     * START: SDA falls in the middle of the START bit (SCL high). STOP: SDA rises in the middle of STOP2.
+     * A transfer takes 31 bits = 62 clocks.
+     */
     enum logic [3:0] {INIT, START, SLAVE_ADDR, READ_OR_WRITE, ACK1, REG_ADDR, ACK2, DATA, ACK3, STOP0, STOP1, STOP2} state = INIT, next_state;
-        
-    assign i2c_scl = scl_idle | ~clk;     // The SCL is 1 if idle, else it is the inverted i2c clock (this is a trick so that the positive edge of SCL is always inbetween SDA transitions!).
-    assign i2c_sda = sda_set ? 1'bz : 0 ; // I2C: set the data line to the high-impedance Z state when sending a `1`, else set to `0`.
-
-    logic ack_1, ack_2, ack_3;            // Acknowledgement status bits for each separate ACK : 1.After slave address, 2.After register address and 3.After data.
-    assign error = ack_1 | ack_2 | ack_3; // If any of the acknowledgements from the receiver are high (NACK), then an error has occured (acknowledge is active-low).
-    
-    logic [2:0] counter = 0; // Use this to count bits.
-    
-    //TODO Complete the FSM next-state table. Most states automatically transistion to the next (these are listed in order):
-    always_comb begin : fsm_next_state
-        next_state = INIT;
-        case(state)
-            INIT:          next_state = (write_valid && write_ready) ? START : INIT;  // Remember to check for a handshake (valid & ready). Move to the START state once a 'write_valid' signal has been received.
-            START:         next_state = SLAVE_ADDR;
-            SLAVE_ADDR:    next_state = (counter == 3'd6) ? READ_OR_WRITE : SLAVE_ADDR;  // Send slave address to the device by incrementing the bit counter.
-            READ_OR_WRITE: next_state = ACK1;
-            ACK1:          next_state = REG_ADDR;
-            REG_ADDR:      next_state = (counter == 3'd7) ? ACK2 : REG_ADDR;  // Send the register address to the device by incrementing the bit counter.
-            ACK2:          next_state = DATA;
-            DATA:          next_state = (counter == 3'd7) ? ACK3 : DATA;  // Send the data to the device by incrementing the bit counter.
-            ACK3:          next_state = STOP0;
-            STOP0:         next_state = STOP1;  // Here, we use 3 STOP states to deal with the SCL and SDA stop symbol timings.
-            STOP1:         next_state = STOP2;
-            STOP2:         next_state = INIT;
-        endcase
-    end    
+    logic       ph      = 1'b0;     // 0 = first half of the bit (SCL low), 1 = second half (SCL high)
+    logic [2:0] counter = 3'd0;     // bit index within the address / register / data byte
+    logic       scl_r   = 1'b1;     // SCL flip-flop
+    logic       sda_r   = 1'b1;     // SDA flip-flop: 1 = released (high impedance), 0 = pulled low
+    logic       sda_set;            // the SDA level the current state wants
+    logic       next_idle;          // SCL stays high for the whole of next_state
 
     logic  [6:0] slav_addr_temp;
     logic  [7:0] write_data_temp;
     logic  [7:0] reg_addr_temp;
     logic        read_not_write_temp;
 
-    always_ff @(posedge clk) begin : registers
-        state <= next_state;
-        // Register the acknowledgements (should all be zero):
+    assign i2c_scl = scl_r;
+    assign i2c_sda = sda_r ? 1'bz : 1'b0;
+
+    logic ack_1 = 1'b0, ack_2 = 1'b0, ack_3 = 1'b0;   // 1 = no acknowledge (NACK) on that byte
+    assign error = ack_1 | ack_2 | ack_3;
+
+    assign read_data  = '0;          // reads are not implemented
+    assign read_valid = 1'b0;
+
+    always_comb begin : fsm_next_state
+        next_state = INIT;
         case (state)
-            INIT:   begin ack_1 <= 0 ; ack_2 <= 0 ; ack_3 <= 0; end // Reset ACK registers.
-            ACK1:         ack_1 <= i2c_sda;
-            ACK2:         ack_2 <= i2c_sda;
-            ACK3:         ack_3 <= i2c_sda;
+            INIT:          next_state = (write_valid && write_ready) ? START : INIT;
+            START:         next_state = SLAVE_ADDR;
+            SLAVE_ADDR:    next_state = (counter == 3'd6) ? READ_OR_WRITE : SLAVE_ADDR;
+            READ_OR_WRITE: next_state = ACK1;
+            ACK1:          next_state = REG_ADDR;
+            REG_ADDR:      next_state = (counter == 3'd7) ? ACK2 : REG_ADDR;
+            ACK2:          next_state = DATA;
+            DATA:          next_state = (counter == 3'd7) ? ACK3 : DATA;
+            ACK3:          next_state = STOP0;
+            STOP0:         next_state = STOP1;
+            STOP1:         next_state = STOP2;
+            STOP2:         next_state = INIT;
         endcase
-        // Bit counter (only counts in the sending states).
-        if (state == SLAVE_ADDR || state == REG_ADDR || state == DATA) begin
-            counter <= counter + 1; // Only count bits in these states (i.e. when we are actually sending information)
-        end
-        else counter <= 0;
-        // Store the data transferred on the handshake:
-        if (write_ready && write_valid) begin
-            slav_addr_temp      <= slav_addr;
-            write_data_temp     <= write_data;
-            reg_addr_temp       <= reg_addr;
-            read_not_write_temp <= read_not_write;
+    end
+
+    always_comb begin
+        case (next_state)
+            INIT, START, STOP1, STOP2: next_idle = 1'b1;
+            default:                   next_idle = 1'b0;
+        endcase
+    end
+
+    always_comb begin : fsm_output
+        write_ready = (state == INIT);
+        case (state)
+            START:         sda_set = 1'b0;
+            SLAVE_ADDR:    sda_set = slav_addr_temp[3'd6 - counter];
+            READ_OR_WRITE: sda_set = read_not_write_temp;
+            REG_ADDR:      sda_set = reg_addr_temp[3'd7 - counter];
+            DATA:          sda_set = write_data_temp[3'd7 - counter];
+            STOP0, STOP1:  sda_set = 1'b0;
+            default:       sda_set = 1'b1;            // INIT, ACK1-3, STOP2: released
+        endcase
+    end
+
+    always_ff @(posedge clk) begin : registers
+        if (state == INIT) begin
+            ph    <= 1'b0;
+            scl_r <= 1'b1;
+            if (write_valid && write_ready) begin       // handshake: take the transfer, START next
+                state               <= START;
+                slav_addr_temp      <= slav_addr;
+                write_data_temp     <= write_data;
+                reg_addr_temp       <= reg_addr;
+                read_not_write_temp <= read_not_write;
+            end
+        end else if (!ph) begin                         // halfway through the bit: SCL rises
+            ph    <= 1'b1;
+            scl_r <= 1'b1;
+        end else begin                                  // end of the bit: next state, SCL falls unless idle
+            ph      <= 1'b0;
+            state   <= next_state;
+            scl_r   <= next_idle;
+            counter <= (state == SLAVE_ADDR || state == REG_ADDR || state == DATA) ? counter + 3'd1 : 3'd0;
         end
     end
 
-    //TODO Complete the following FSM output table:
-    always_comb begin : fsm_output
-        sda_set = 1;      // Default : SDA line is high (undriven).
-        scl_idle = 1;     // Default : The clock is idle (high). You can change this if you think it's easier.
-        write_ready = 0;  // Default : We are not ready to send a write transaction.
-        case (state)
-            INIT:          begin write_ready = 1; sda_set = 1; scl_idle = 1; end // Reset registers. Indicate that we are *ready* for a write transaction.
-            START:         begin sda_set = 0; scl_idle = 1; end // Pull SDA down for start condition (sda_set).
-            SLAVE_ADDR:    begin sda_set = slav_addr_temp[6-counter] ; scl_idle = 0; end // SLAVE ADDR: The address of the slave we wish to write to. Set sda_set accordingly.
-            READ_OR_WRITE: begin sda_set = read_not_write_temp; scl_idle = 0; end
-            ACK1:          begin sda_set = 1; scl_idle = 0; end
-            REG_ADDR:      begin sda_set = reg_addr_temp[7-counter] ; scl_idle = 0; end // REG ADDR: The address of the register we wish to write to. Set sda_set accordingly.
-            ACK2:          begin sda_set = 1; scl_idle = 0; end
-            DATA:          begin sda_set = write_data_temp[7-counter]; scl_idle = 0; end // DATA: The data we wish to write. Set sda_set accordingly.
-            ACK3:          begin sda_set = 1; scl_idle = 0; end
-            STOP0:         begin scl_idle = 0; sda_set = 0; end // Here, we use 3 STOP states to deal with the SCL and SDA stop symbol timings.
-            STOP1:         begin scl_idle = 1; sda_set = 0; end //   For each of these 3 STOP states, set sda_set and scl_idle appropriately.
-            STOP2:         begin scl_idle = 1; sda_set = 1; end
-        endcase
+    always_ff @(negedge clk) begin : sda_and_ack
+        if (!ph) sda_r <= sda_set;                      // middle of SCL low (or of a bit where SCL stays high)
+        else begin                                      // middle of SCL high: read the ACK bit
+            case (state)
+                ACK1:    ack_1 <= i2c_sda;
+                ACK2:    ack_2 <= i2c_sda;
+                ACK3:    ack_3 <= i2c_sda;
+                default: ;
+            endcase
+        end
+        if (state == START) begin ack_1 <= 1'b0; ack_2 <= 1'b0; ack_3 <= 1'b0; end   // kept through INIT for `error`
     end
-    /** Use the slav_addr_temp, write_data_temp, reg_addr_temp & read_not_write_temp signals **/
 
     always_comb if (read_not_write) $error("I2C read transaction not implemented!");
 
 endmodule
-
