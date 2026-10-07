@@ -1,4 +1,6 @@
-# Vowel recordings (classifier training data)
+# Session 1: one voice (classifier training data, 7 Oct)
+
+Superseded by the 3-voice recordings (see `not_for_submission/BOARD_AND_DEMO_GUIDE.md`, part B). Kept for the report.
 
 SignalTap captures of the classifier's input on the DE1-SoC (`audio_top` with `audio/HD.stp`), recorded 7 Oct.
 
@@ -13,6 +15,6 @@ SignalTap captures of the classifier's input on the DE1-SoC (`audio_top` with `a
 Retrain (from `home/`):
 
     python3 scripts/train_templates.py rtl/audio/templates.hex \
-        data/recordings/ee.csv data/recordings/ah.csv data/recordings/oo.csv data/recordings/aw.csv --rho 0.7
+        data/recordings/session1_one_voice/{ee,ah,oo,aw}.csv --rho 0.7
 
 Result on 7 Oct: held-out accuracy 100% on accepted frames, 2.4% rejected (all rejects in aw).

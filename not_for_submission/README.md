@@ -7,6 +7,7 @@ Internal working notes and reference files, kept in git so the group can see the
 
 | Item | What it is |
 |---|---|
+| `BOARD_AND_DEMO_GUIDE.md` | Step-by-step: VM + board setup and flashing, re-recording and retraining the vowels, the demo run-through and change-card map, troubleshooting. |
 | `shiyao_audio/` | Audio front-end work in progress and its handover note. Verified files move to `home/rtl/audio/`, `home/tb/audio/`, `home/scripts/` and `home/data/` as they are brought in. |
 | `mp2_reference/` | Mini-Project 2 (barcode reader) reference code. Not used by the A2 design. |
 | `Shine & Sing Video Pipeline.html` | Notes on the video pipeline. |
