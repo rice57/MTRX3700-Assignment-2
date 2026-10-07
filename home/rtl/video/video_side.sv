@@ -37,9 +37,9 @@ module video_side #(
     parameter int    Y0    = 155,
     parameter int    Y1    = 205,
     parameter int    GAP   = 2048,
-    parameter string MIF0  = "images/piano1.mif",  parameter string HEX0 = "images/piano1.hex",
-    parameter string MIF1  = "images/piano2.mif",  parameter string HEX1 = "images/piano2.hex",
-    parameter string MIF2  = "images/photo.mif",   parameter string HEX2 = "images/photo.hex"
+    parameter MIF0  = "images/piano1.mif",  parameter HEX0 = "images/piano1.hex",
+    parameter MIF1  = "images/piano2.mif",  parameter HEX1 = "images/piano2.hex",
+    parameter MIF2  = "images/photo.mif",   parameter HEX2 = "images/photo.hex"
 ) (
     // clocks and resets (each reset synchronised to its own clock)
     input  logic                           clk_a,          // analysis clock, CLOCK_50

@@ -72,7 +72,7 @@ module tb_audio_side;
     wire         i2c_sdat;
 
     audio_side #(.W(N), .NSamples(NSamples)) dut (
-        .fft_clk(fft_clk), .reset_f(reset_f), .i2c_clk(1'b0),
+        .fft_clk(fft_clk), .reset_f(reset_f), .i2c_clk(1'b0), .i2c_clk_q(1'b0),
         .AUD_BCLK(bclk), .AUD_ADCLRCK(adclrc), .AUD_ADCDAT(adcdat),
         .FPGA_I2C_SCLK(), .FPGA_I2C_SDAT(i2c_sdat),
         .peak_k(peak_k), .peak_valid(peak_valid), .mag(mag), .mag_valid(mag_valid),

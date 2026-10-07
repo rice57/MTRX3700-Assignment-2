@@ -10,8 +10,8 @@
 module image_rom #(
     parameter int    W        = 320,
     parameter int    H        = 240,
-    parameter string MIF_FILE = "barcode.mif",
-    parameter string HEX_FILE = "barcode.hex"
+    parameter MIF_FILE = "barcode.mif",
+    parameter HEX_FILE = "barcode.hex"
 ) (
     input  logic                     clk_a,
     input  logic [$clog2(W*H)-1:0]   addr_a,

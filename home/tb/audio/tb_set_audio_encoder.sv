@@ -49,6 +49,8 @@ module tb_set_audio_encoder;
     logic i2c_clk;
     initial i2c_clk = 1'b0;
     always #(CLK_HALF) i2c_clk = ~i2c_clk;
+    logic i2c_clk_q;                         // SCL phase: high from each falling edge of i2c_clk until 100 ns before the rising one
+    initial begin i2c_clk_q = 1'b0; #(CLK_PERIOD); forever begin i2c_clk_q = 1'b1; #(CLK_HALF - 100); i2c_clk_q = 1'b0; #(CLK_HALF + 100); end end
 
     logic xck;
     initial xck = 1'b0;
@@ -58,6 +60,7 @@ module tb_set_audio_encoder;
     wire  I2C_SDAT;
     pullup (I2C_SDAT);                       // the 2 kOhm pull-up resistor on the DE1-SoC (open-drain bus)
 
+    logic cfg_done, cfg_nack;    // debug outputs (board bring-up), not checked here
     set_audio_encoder DUT (.*);
 
     // ---- the chip on the other end of the bus --------------------------------------

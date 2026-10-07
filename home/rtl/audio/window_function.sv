@@ -14,7 +14,7 @@
 module window_function #(
     parameter int    W         = 16,
     parameter int    NSamples  = 1024,
-    parameter string INIT_FILE = "data/hamming_1024.hex"   // relative to home/, where the test runner and Quartus run
+    parameter INIT_FILE = "data/hamming_1024.hex"   // relative to home/, where the test runner and Quartus run
 ) (
     input  logic                clk,
     input  logic                reset,

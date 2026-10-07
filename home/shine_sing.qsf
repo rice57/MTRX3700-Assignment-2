@@ -43,7 +43,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/low_pass_conv.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/mic_load.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/normalise_log.sv
 set_global_assignment -name VERILOG_FILE rtl/audio/pll/adc_pll.v
-set_global_assignment -name VERILOG_FILE rtl/audio/pll/i2c_pll.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/i2c_clk_div.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/set_audio_encoder.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/window_function.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/cdc_latch.sv

@@ -5,7 +5,7 @@
  *
  *      clocks_resets    CLOCK_50 = clk_a; video_pll -> 25 MHz clk_p; KEY0 resets, SW2-1 view       (Audrey)
  *      adc_pll          CLOCK_50 -> 18.432 MHz fft_clk, also AUD_XCK (the codec then makes BCLK)
- *      i2c_pll          CLOCK_50 -> 20 kHz for the codec set-up
+ *      i2c_clk_div      CLOCK_50 / 2500 -> 20 kHz for the codec set-up (a counter, not a PLL)
  *      audio_side       codec, gate, dB, peak bin, features, classifier                  BCLK / fft_clk (Shiyao, Amelia)
  *      audio_to_game    one vowel_valid per sung note, fft_clk -> clk_p                            (Shiyao)
  *      step6_video      video_side + game + renderer + view mux, Avalon-ST out             clk_a / clk_p (Josh, Audrey)
@@ -59,9 +59,9 @@ module shine_sing_top #(
         .clk_a, .reset_a, .clk_p, .reset_p, .pll_locked, .view_sel);
 
     // audio clocks (instance names match shine_sing.sdc)
-    logic fft_clk, fft_locked, i2c_clk, reset_f;
+    logic fft_clk, fft_locked, i2c_clk, i2c_clk_q, reset_f;
     adc_pll adc_pll_u (.areset(1'b0), .inclk0(CLOCK_50), .c0(fft_clk), .locked(fft_locked));
-    i2c_pll i2c_pll_u (.areset(1'b0), .inclk0(CLOCK_50), .c0(i2c_clk), .locked());
+    i2c_clk_div i2c_div_u (.clk_in(CLOCK_50), .clk_out(i2c_clk), .clk_q(i2c_clk_q));   // not a PLL: Cyclone V PLLs cannot go down to 20 kHz
     assign AUD_XCK = fft_clk;
     reset_sync u_reset_f (.clk(fft_clk), .arst_n(KEY[0] & fft_locked), .reset(reset_f));
 
@@ -72,7 +72,7 @@ module shine_sing_top #(
     logic [9:0] led_bar;
     logic [1:0] result;
     audio_side #(.W(16), .NSamples(1024), .TEST_VOWEL(TEST_VOWEL)) u_audio (
-        .fft_clk(fft_clk), .reset_f(reset_f), .i2c_clk(i2c_clk),
+        .fft_clk(fft_clk), .reset_f(reset_f), .i2c_clk(i2c_clk), .i2c_clk_q(i2c_clk_q),
         .AUD_BCLK(AUD_BCLK), .AUD_ADCLRCK(AUD_ADCLRCK), .AUD_ADCDAT(AUD_ADCDAT),
         .FPGA_I2C_SCLK(FPGA_I2C_SCLK), .FPGA_I2C_SDAT(FPGA_I2C_SDAT),
         .peak_k(peak_k), .peak_valid(), .mag(), .mag_valid(),

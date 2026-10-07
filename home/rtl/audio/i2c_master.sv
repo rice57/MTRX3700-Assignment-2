@@ -1,5 +1,6 @@
 module i2c_master (
-    input  clk,      // The I2C bit clock (SCL runs at this frequency): 20 kHz in the testbench, 100 kHz on the board (the WM8731 should accept up to 400 kHz).
+    input  clk,      // The I2C bit clock (SCL runs at this frequency): 20 kHz. State and SDA change on its rising edge.
+    input  scl_phase, // i2c_clk_div's clk_q: high for the second half of each bit, low 100 ns before clk rises. SCL follows it.
 
     output i2c_scl,  // I2C clock
     inout  i2c_sda,  // I2C DATA
@@ -24,7 +25,9 @@ module i2c_master (
     
     enum logic [3:0] {INIT, START, SLAVE_ADDR, READ_OR_WRITE, ACK1, REG_ADDR, ACK2, DATA, ACK3, STOP0, STOP1, STOP2} state = INIT, next_state;
         
-    assign i2c_scl = scl_idle | ~clk;     // The SCL is 1 if idle, else it is the inverted i2c clock (this is a trick so that the positive edge of SCL is always inbetween SDA transitions!).
+    // SCL is 1 if idle, else scl_phase: it rises in the middle of each bit and falls 100 ns before SDA next changes. (The Lesson 3 version used ~clk, whose falling edge is the same
+    // clock edge that changes SDA: a race, and on the board the codec could see SDA move while SCL was still high.)
+    assign i2c_scl = scl_idle | scl_phase;
     assign i2c_sda = sda_set ? 1'bz : 0 ; // I2C: set the data line to the high-impedance Z state when sending a `1`, else set to `0`.
 
     logic ack_1, ack_2, ack_3;            // Acknowledgement status bits for each separate ACK : 1.After slave address, 2.After register address and 3.After data.
@@ -56,15 +59,22 @@ module i2c_master (
     logic  [7:0] reg_addr_temp;
     logic        read_not_write_temp;
 
-    always_ff @(posedge clk) begin : registers
-        state <= next_state;
-        // Register the acknowledgements (should all be zero):
+    // Register the acknowledgements (should all be zero) in the MIDDLE of the ACK bit, on the falling edge of clk
+    // (= SCL rising), when the codec has been driving SDA for half a bit. They are cleared on START, so `error` from the
+    // previous transfer is still there when the master is back in INIT and set_audio_encoder looks at it.
+    initial begin ack_1 = 1'b0; ack_2 = 1'b0; ack_3 = 1'b0; end
+    always_ff @(negedge clk) begin : acks
         case (state)
-            INIT:   begin ack_1 <= 0 ; ack_2 <= 0 ; ack_3 <= 0; end // Reset ACK registers.
+            START:  begin ack_1 <= 0 ; ack_2 <= 0 ; ack_3 <= 0; end
             ACK1:         ack_1 <= i2c_sda;
             ACK2:         ack_2 <= i2c_sda;
             ACK3:         ack_3 <= i2c_sda;
+            default: ;
         endcase
+    end
+
+    always_ff @(posedge clk) begin : registers
+        state <= next_state;
         // Bit counter (only counts in the sending states).
         if (state == SLAVE_ADDR || state == REG_ADDR || state == DATA) begin
             counter <= counter + 1; // Only count bits in these states (i.e. when we are actually sending information)
@@ -101,7 +111,9 @@ module i2c_master (
     end
     /** Use the slav_addr_temp, write_data_temp, reg_addr_temp & read_not_write_temp signals **/
 
+    // synthesis translate_off
     always_comb if (read_not_write) $error("I2C read transaction not implemented!");
+    // synthesis translate_on
 
 endmodule
 

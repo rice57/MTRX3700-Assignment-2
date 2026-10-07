@@ -13,9 +13,9 @@
 module picture_roms #(
     parameter int    W    = 320,
     parameter int    H    = 240,
-    parameter string MIF0 = "images/piano1.mif",  parameter string HEX0 = "images/piano1.hex",
-    parameter string MIF1 = "images/piano2.mif",  parameter string HEX1 = "images/piano2.hex",
-    parameter string MIF2 = "images/photo.mif",   parameter string HEX2 = "images/photo.hex"
+    parameter MIF0 = "images/piano1.mif",  parameter HEX0 = "images/piano1.hex",
+    parameter MIF1 = "images/piano2.mif",  parameter HEX1 = "images/piano2.hex",
+    parameter MIF2 = "images/photo.mif",   parameter HEX2 = "images/photo.hex"
 ) (
     input  logic [1:0]               img_sw,     // SW4-3, straight from the switches (asynchronous)
     input  logic                     clk_a,

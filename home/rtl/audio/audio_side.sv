@@ -12,7 +12,7 @@
  *
  *  What the top level (Audrey) provides:
  *    fft_clk = 18.432 MHz from adc_pll, with reset_f already synchronised to it; the same clock drives AUD_XCK.
- *    i2c_clk = 20 kHz from i2c_pll. The codec pins straight from the board.
+ *    i2c_clk = 20 kHz from i2c_clk_div. The codec pins straight from the board.
  *  What it gets back, all in fft_clk:
  *    peak_k     the peak FFT bin 0..511 (HEX5-3), new value with each peak_valid pulse (one per 85 ms frame)
  *    mag        |X[k]|^2 with mag_valid high for 1024 consecutive clocks per frame, k in bit-reversed order
@@ -45,12 +45,15 @@ module audio_side #(
     input  logic                         fft_clk,        // 18.432 MHz, also AUD_XCK
     input  logic                         reset_f,        // synchronised to fft_clk
     input  logic                         i2c_clk,        // 20 kHz
+    input  logic                         i2c_clk_q,      // i2c_clk a quarter period later (drives SCL)
     // WM8731 codec pins
     input  logic                         AUD_BCLK,       // 3.072 MHz from the codec
     input  logic                         AUD_ADCLRCK,
     input  logic                         AUD_ADCDAT,
     output logic                         FPGA_I2C_SCLK,
     inout  wire                          FPGA_I2C_SDAT,
+    output logic                         codec_cfg_done,  // debug (i2c_clk): codec set-up finished
+    output logic                         codec_cfg_nack,  // debug (i2c_clk): codec refused a transfer
     // results, all in fft_clk
     output logic [$clog2(NSamples)-1:0]  peak_k,
     output logic                         peak_valid,
@@ -66,7 +69,8 @@ module audio_side #(
     output logic                         result_valid
 );
     // ---------------------------------------------------------------- codec setup (i2c_clk)
-    set_audio_encoder u_codec_setup (.i2c_clk(i2c_clk), .I2C_SCLK(FPGA_I2C_SCLK), .I2C_SDAT(FPGA_I2C_SDAT));
+    set_audio_encoder u_codec_setup (.i2c_clk(i2c_clk), .i2c_clk_q(i2c_clk_q), .I2C_SCLK(FPGA_I2C_SCLK), .I2C_SDAT(FPGA_I2C_SDAT),
+                                     .cfg_done(codec_cfg_done), .cfg_nack(codec_cfg_nack));
 
     // ---------------------------------------------------------------- BCLK reset: synchronised, plus power-up hold
     logic reset_f_b;
@@ -104,6 +108,7 @@ module audio_side #(
         .clk(fft_clk), .reset(reset_f), .mag(mag), .mag_valid(mag_valid),
         .busy(), .feature(feature), .feature_valid(feature_valid));
 
+    generate
     if (TEST_VOWEL >= 0) begin : g_test_classifier
         always_ff @(posedge fft_clk) begin
             result_valid <= feature_valid;
@@ -119,6 +124,7 @@ module audio_side #(
             .feature_valid(feature_valid), .feature(feature),
             .result(result), .confidence(confidence), .reject(reject), .result_valid(result_valid));
     end
+    endgenerate
 
     // ---------------------------------------------------------------- crossings into fft_clk
     synchroniser u_sync_voice (.clk(fft_clk), .x(voice_active_b), .y(voice_active));

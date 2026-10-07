@@ -21,6 +21,8 @@ module tb_i2c_master;
 
     logic clk = 1'b0;
     always #(T/2) clk = ~clk;
+    logic scl_phase = 1'b0;                        // SCL phase: high from each falling edge of clk until 100 ns before the rising one
+    initial begin #(T); forever begin scl_phase = 1'b1; #(T/2 - 100); scl_phase = 1'b0; #(T/2 + 100); end end
 
     logic scl;
     wire  sda;
@@ -34,7 +36,7 @@ module tb_i2c_master;
     logic       error;
 
     i2c_master dut (
-        .clk(clk), .i2c_scl(scl), .i2c_sda(sda),
+        .clk(clk), .scl_phase(scl_phase), .i2c_scl(scl), .i2c_sda(sda),
         .slav_addr(slav_addr), .read_not_write(1'b0), .reg_addr(reg_addr),
         .write_data(write_data), .write_valid(write_valid), .write_ready(write_ready),
         .read_data(), .read_valid(), .read_ready(1'b0),

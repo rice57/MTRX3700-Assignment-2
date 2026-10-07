@@ -22,11 +22,12 @@ module low_pass_conv #(parameter W = 32, W_FRAC = 16) (
     logic running = 1'b0, prod_valid = 1'b0, done = 1'b0;
     logic signed [XW+CW-1:0] prod;
     logic signed [XW+CW+$clog2(N)-1:0] acc;
+    // synthesis translate_off
+    always_ff @(posedge clk)
+        if (x_valid & x_ready & running) $error("low_pass_conv: a sample arrived before the last one was filtered (need %0d clocks between samples)", N + 2);
+    // synthesis translate_on
     always_ff @(posedge clk) begin
         if (x_valid & x_ready) begin running <= 1'b1; tap <= '0; end
-`ifndef SYNTHESIS
-        if (x_valid & x_ready & running) $error("low_pass_conv: a sample arrived before the last one was filtered (need %0d clocks between samples)", N + 2);
-`endif
         else if (running) begin
             if (tap == N-1) running <= 1'b0; else tap <= tap + 1'b1;
         end

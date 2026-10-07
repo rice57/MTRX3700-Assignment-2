@@ -1,14 +1,17 @@
 module set_audio_encoder (
     input      i2c_clk, // Assuming a 20 kHz clock is input (for testbench)
+    input      i2c_clk_q, // i2c_clk delayed by a quarter period: drives SCL (see i2c_master)
     output     I2C_SCLK,
-    inout      I2C_SDAT
+    inout      I2C_SDAT,
+    output logic cfg_done,   // debug: all initialisation commands accepted by the codec
+    output logic cfg_nack    // debug: sticky, the codec refused (NACKed) at least one transfer
 );
     logic [23:0] data;       
     logic valid, ready;
     logic error;
 
     // Instantiate I2C master module
-    i2c_master u1 (.clk(i2c_clk), .i2c_scl(I2C_SCLK), .i2c_sda(I2C_SDAT), .slav_addr(data[23-:7]), .read_not_write(data[16]), .reg_addr(data[15-:8]), .write_data(data[7:0]), .write_ready(ready), .write_valid(valid), .error(error));
+    i2c_master u1 (.clk(i2c_clk), .scl_phase(i2c_clk_q), .i2c_scl(I2C_SCLK), .i2c_sda(I2C_SDAT), .slav_addr(data[23-:7]), .read_not_write(data[16]), .reg_addr(data[15-:8]), .write_data(data[7:0]), .write_ready(ready), .write_valid(valid), .error(error));
 
     // Now, let's use a FSM to control the I2C master module.
     // We will feed the I2C module a set of instructions that determine the registers to set and values to set them to (see always_comb block at the bottom).
@@ -29,6 +32,9 @@ module set_audio_encoder (
     logic [15:0]    reg_and_data;
     logic done;
     assign done = (initialise_index >= INIT_CMDS_N && ready);
+    assign cfg_done = done;
+    initial cfg_nack = 1'b0;
+    always_ff @(posedge i2c_clk) if (state == WAIT && ready && error === 1'b1) cfg_nack <= 1'b1;
                             
     always_ff @(posedge i2c_clk) begin : fsm_ff
         state <= next_state;

@@ -10,19 +10,20 @@ create_clock -name AUD_BCLK -period 325.520 [get_ports AUD_BCLK]
 # PLL; derive_pll_clocks does not find them, so the clocks are put on the PLL output nets, with the net names
 # Quartus 18.1 produced for the Ed pitch-detect project (same files, same instance names adc_pll_u / i2c_pll_u).
 #   adc_pll: 50 MHz x 1152 / 3125 = 18.432 MHz -> fft_clk and AUD_XCK
-#   i2c_pll: 50 MHz / 2500        = 20 kHz      -> i2c_clk
+#   (i2c_clk is no longer a PLL: see below)
 create_clock -name fft_clk -period 54.253   [get_nets {adc_pll_u|altpll_component|auto_generated|wire_generic_pll1_outclk}]
-create_clock -name i2c_clk -period 50000.000 [get_nets {i2c_pll_u|altpll_component|auto_generated|wire_generic_pll1_outclk}]
+# i2c_clk: CLOCK_50 / 2500 = 20 kHz from a counter (i2c_clk_div; Cyclone V PLLs cannot go that slow).
+create_generated_clock -name i2c_clk -source [get_ports CLOCK_50] -divide_by 2500 [get_registers {*i2c_div_u|clk_out}]
 
 derive_clock_uncertainty
 
 # BCLK and fft_clk have no fixed phase relationship (BCLK comes back from the codec through a pin), and every path
 # between them goes through a crossing (dual-clock FIFO, synchronisers, cdc_latch handshake). So do not time them
 # against each other.
-set_clock_groups -asynchronous -group {AUD_BCLK} -group {fft_clk}
+set_clock_groups -asynchronous -group {AUD_BCLK} -group {fft_clk} -group {CLOCK_50 i2c_clk}
 
 # Human inputs and visual outputs have no setup/hold relationship to any clock:
-set_false_path -from [get_ports {KEY[*]}]
+set_false_path -from [get_ports {KEY[*] SW[*]}]
 set_false_path -to   [get_ports {LEDR[*] HEX0[*] HEX1[*] HEX2[*] HEX3[*] HEX4[*] HEX5[*]}]
 # The codec changes ADCDAT/ADCLRCK on BCLK's falling edge and mic_load samples on the rising edge, half a BCLK
 # period (163 ns) later; I2C runs at 20 kHz. None of these is a timing risk, so they are not constrained:
