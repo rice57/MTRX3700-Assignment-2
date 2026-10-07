@@ -44,20 +44,7 @@ module classifier #(
     // The templates: a constant array from templates.svh, written by tools/train_templates.py
     // (an include file rather than $readmemh, so Quartus and the simulators see the same ROM).
     `include "templates.svh"
-
-    function automatic logic [FW-1:0] template_feature(input integer template_index, input integer feature_index);
-        template_feature = TEMPLATES[
-            (TEMPLATE_COUNT - 1 - template_index) * TEMPLATE_D * TEMPLATE_FW
-            + (TEMPLATE_D - 1 - feature_index) * TEMPLATE_FW
-            +: TEMPLATE_FW
-        ];
-    endfunction
-
-    initial begin
-        if (D != TEMPLATE_D || FW != TEMPLATE_FW || NTT != TEMPLATE_COUNT)
-            $fatal(1, "Template ROM is %0dx%0d with %0d templates; classifier requires %0dx%0d with %0d templates",
-                   TEMPLATE_D, TEMPLATE_FW, TEMPLATE_COUNT, D, FW, NTT);
-    end
+    localparam logic [D-1:0][FW-1:0] templ [0:NTT-1] = TEMPLATES;
 
     typedef enum logic [1:0] {IDLE, DIST, DECIDE, VOTE} st_t;
     st_t st;
@@ -73,9 +60,7 @@ module classifier #(
     always_comb begin
         sad = '0;
         for (int i = 0; i < D; i++)
-            sad += (f_q[i] > template_feature(t, i))
-                ? DW'(f_q[i] - template_feature(t, i))
-                : DW'(template_feature(t, i) - f_q[i]);
+            sad += (f_q[i] > templ[t][i]) ? DW'(f_q[i] - templ[t][i]) : DW'(templ[t][i] - f_q[i]);
     end
     logic [$clog2(NCLASS)-1:0] t_class;
     assign t_class = ($clog2(NCLASS))'(t / NT);
