@@ -70,3 +70,28 @@ Two benches that missed at first (AI Statement material): the shut-gate send was
 held at 0, so the term is redundant there), fixed with a second CONFIRM = 1 copy; and "every shut-gate result is
 rejected" passed with the classifier always enabled, because the placeholder templates reject noise anyway. Fixed by
 checking the enable wiring directly.
+
+## Whole-system test, shine_sing_top (7 Oct)
+
+tb_shine_sing_system (codec model as microphone, VGA pins as display, TEST_VOWEL standing in for the classifier).
+One run is about 70 s of wall time (0.9 s of simulated time).
+
+| Broken copy | Message that catches it |
+|---|---|
+| the vowel's lane is wrong (`vowel ^ 1` into the game) | lane 0 was not hit within 0.3 s of the singing ... (HEX2 = 0, HEX1-0 = 61) |
+| audio_to_game never sees the gate | lane 0 was not hit within 0.3 s of the singing ... (HEX2 = 0, HEX1-0 = 61) |
+| mic_load reads the right channel (silence) | lane 0 was not hit within 0.3 s of the singing ... (HEX2 = -1, HEX1-0 = 00) |
+| HEX3 shows the wrong peak digit | HEX5-3 shows 88, expected the peak bin 84 |
+| view switch stuck on the edge map | lane 0 never turned red within 0.9 s (VGA frames so far: 53; red seen on lanes 0000) |
+
+**Survived (not a bug in the test, but worth knowing):** the Sobel switch tied to 0 (1-D edges). Both detectors find the
+same keys, so the whole-system test cannot tell them apart. tb_key_finder, tb_sobel and tb_step6_video cover the detectors.
+
+Mistakes caught on the way (AI Statement material):
+- Two "failures" of the first broken copies were my own syntax error in the bench (adjacent string literals are not
+  joined in SystemVerilog), not the design being caught. Found because the message line was missing: always read why a
+  broken copy failed.
+- Wrapping the classifier in a `generate` block (for TEST_VOWEL) renamed `dut.u_classifier` to
+  `dut.g_classifier.u_classifier` and broke tb_audio_side's enable check. The full suite caught it.
+- With the placeholder templates the classifier rejects the test tone in every frame, so a whole-system test through the
+  real classifier could never see a hit; that is why the classifier's decision is the one thing replaced.

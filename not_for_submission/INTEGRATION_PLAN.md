@@ -51,7 +51,7 @@ Left to do:
 
 ## 4. Then (everyone)
 
-- System test through the full top (must-have).
+- System test through the full top: done (`tb_shine_sing_system`; the classifier's decision is replaced by `TEST_VOWEL`, so naming a real vowel is still tested only on the board once templates exist).
 - Calibrate `DMAX` from the recordings.
 - Rehearse the tutor-photo swap (one `.mif`, one compile).
 - Report: Q2(a) the gate, fixed-point table, Q3 waveform (Shiyao).

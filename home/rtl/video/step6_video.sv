@@ -22,7 +22,9 @@ module step6_video #(
     parameter int NL    = 4,
     parameter int CLKS_PER_TICK  = 21_428_571,     // the beat: 857 ms at 25 MHz
     parameter int CLKS_PER_PULSE = 7_500_000,      // hit flash: 300 ms
-    parameter int PERFECT_CYCLES = 6_250_000       // perfect: the first 250 ms of the window
+    parameter int PERFECT_CYCLES = 6_250_000,      // perfect: the first 250 ms of the window
+    parameter logic [3:0] EASY_MIN = 4'd4,         // the countdown a new note starts from, in beats: min..max
+    parameter logic [3:0] EASY_MAX = 4'd7          //   (rng's easy range; a testbench can shorten it)
 ) (
     input  logic        clk_a,               // CLOCK_50
     input  logic        reset_a,
@@ -83,7 +85,7 @@ module step6_video #(
     // ---- the A1 game ----
     logic [NL-1:0] hit, perfect, miss;
     piano_tiles_game #(.CLKS_PER_TICK(CLKS_PER_TICK), .CLKS_PER_PULSE(CLKS_PER_PULSE),
-                       .PERFECT_CYCLES(PERFECT_CYCLES)) u_game (
+                       .PERFECT_CYCLES(PERFECT_CYCLES), .EASY_MIN(EASY_MIN), .EASY_MAX(EASY_MAX)) u_game (
         .clk(clk_p), .reset(reset_p), .lanes_valid, .vowel, .vowel_valid,
         .lane_digit, .lane_blank, .lane_window, .hit_led, .perfect_led,
         .score_tens, .score_ones, .mult_state, .tick, .hit, .perfect, .miss);

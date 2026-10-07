@@ -35,7 +35,11 @@ module audio_side #(
     // Reject if the nearest template is further than DMAX. 65535 is NOT "off": at D = 24 the largest distance
     // is 24 x 65535, so the default is the largest distance there is (2^22 - 1) and only the d1/d2 ratio
     // rejects. Calibrate it from the enrolment recordings.
-    parameter int DMAX     = (1 << 22) - 1
+    parameter int DMAX     = (1 << 22) - 1,
+    // SIMULATION ONLY: >= 0 replaces the classifier's decision with this vowel (and reject = !voice_active), one
+    // result per frame, so a whole-system test does not depend on templates.svh (a tone is not a vowel, and the
+    // real templates come from recordings). Everything else stays real. -1 = the real classifier (the board).
+    parameter int TEST_VOWEL = -1
 ) (
     // clocks and reset from the top level
     input  logic                         fft_clk,        // 18.432 MHz, also AUD_XCK
@@ -100,10 +104,21 @@ module audio_side #(
         .clk(fft_clk), .reset(reset_f), .mag(mag), .mag_valid(mag_valid),
         .busy(), .feature(feature), .feature_valid(feature_valid));
 
-    classifier #(.D(24), .FW(16), .NCLASS(4), .NT(4), .M(5), .DMAX(DMAX)) u_classifier (
-        .clk(fft_clk), .reset(reset_f), .enable(voice_active),
-        .feature_valid(feature_valid), .feature(feature),
-        .result(result), .confidence(confidence), .reject(reject), .result_valid(result_valid));
+    if (TEST_VOWEL >= 0) begin : g_test_classifier
+        always_ff @(posedge fft_clk) begin
+            result_valid <= feature_valid;
+            result       <= 2'(TEST_VOWEL);
+            confidence   <= 8'd255;
+            reject       <= !voice_active;
+        end
+        logic unused_features;
+        assign unused_features = ^feature;
+    end else begin : g_classifier
+        classifier #(.D(24), .FW(16), .NCLASS(4), .NT(4), .M(5), .DMAX(DMAX)) u_classifier (
+            .clk(fft_clk), .reset(reset_f), .enable(voice_active),
+            .feature_valid(feature_valid), .feature(feature),
+            .result(result), .confidence(confidence), .reject(reject), .result_valid(result_valid));
+    end
 
     // ---------------------------------------------------------------- crossings into fft_clk
     synchroniser u_sync_voice (.clk(fft_clk), .x(voice_active_b), .y(voice_active));

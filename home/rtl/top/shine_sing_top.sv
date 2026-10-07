@@ -19,7 +19,16 @@
  *  Clock-domain crossings at this level: KEY0 into each clock (reset_sync), the vowel event (cdc_latch inside
  *  audio_to_game). The rest are inside the blocks (see their headers).
  */
-module shine_sing_top (
+module shine_sing_top #(
+    // The board values. The whole-system testbench overrides them (it cannot wait minutes for a note).
+    parameter int CONFIRM        = 3,              // audio_to_game: non-rejected results before a note counts
+    parameter int CLKS_PER_TICK  = 21_428_571,     // game timing, pixel clock cycles (step6_video)
+    parameter int CLKS_PER_PULSE = 7_500_000,
+    parameter int PERFECT_CYCLES = 6_250_000,
+    parameter logic [3:0] EASY_MIN = 4'd4,
+    parameter logic [3:0] EASY_MAX = 4'd7,
+    parameter int TEST_VOWEL     = -1              // audio_side: -1 = the real classifier (simulation hook, see there)
+) (
     input  logic       CLOCK_50,
     input  logic [3:0] KEY,
     input  logic [9:0] SW,
@@ -62,7 +71,7 @@ module shine_sing_top (
     logic [6:0] level_db;
     logic [9:0] led_bar;
     logic [1:0] result;
-    audio_side #(.W(16), .NSamples(1024)) u_audio (
+    audio_side #(.W(16), .NSamples(1024), .TEST_VOWEL(TEST_VOWEL)) u_audio (
         .fft_clk(fft_clk), .reset_f(reset_f), .i2c_clk(i2c_clk),
         .AUD_BCLK(AUD_BCLK), .AUD_ADCLRCK(AUD_ADCLRCK), .AUD_ADCDAT(AUD_ADCDAT),
         .FPGA_I2C_SCLK(FPGA_I2C_SCLK), .FPGA_I2C_SDAT(FPGA_I2C_SDAT),
@@ -73,7 +82,7 @@ module shine_sing_top (
     // ---------------------------------------------------------------- the vowel, into the game's clock
     logic [1:0] vowel;
     logic       vowel_valid;
-    audio_to_game #(.CONFIRM(3)) u_audio_to_game (
+    audio_to_game #(.CONFIRM(CONFIRM)) u_audio_to_game (
         .clk_a(fft_clk), .reset_a(reset_f),
         .voice_active(voice_active), .result_valid(result_valid), .reject(reject), .result(result),
         .clk_g(clk_p), .reset_g(reset_p),
@@ -82,7 +91,8 @@ module shine_sing_top (
     // ---------------------------------------------------------------- video and game
     logic [29:0] data;
     logic        sop, eop, valid, ready;
-    step6_video u_video (
+    step6_video #(.CLKS_PER_TICK(CLKS_PER_TICK), .CLKS_PER_PULSE(CLKS_PER_PULSE), .PERFECT_CYCLES(PERFECT_CYCLES),
+                  .EASY_MIN(EASY_MIN), .EASY_MAX(EASY_MAX)) u_video (
         .clk_a, .reset_a, .clk_p, .reset_p,
         .sw_img(SW[4:3]), .sw_sobel(SW[5]), .view_sel,
         .data, .sop, .eop, .valid, .ready,

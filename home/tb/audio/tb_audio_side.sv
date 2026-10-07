@@ -99,8 +99,8 @@ module tb_audio_side;
             if (level_updated) updates++;
             // the gate drives the classifier (checked directly: whether a shut-gate frame would have been
             // rejected anyway depends on the templates)
-            if (dut.u_classifier.enable !== voice_active)
-                $fatal(1, "classifier enable = %b but voice_active = %b", dut.u_classifier.enable, voice_active);
+            if (dut.g_classifier.u_classifier.enable !== voice_active)
+                $fatal(1, "classifier enable = %b but voice_active = %b", dut.g_classifier.u_classifier.enable, voice_active);
             // classifier: one result per frame; while the gate is shut every result is rejected
             if (result_valid) begin
                 results++;
