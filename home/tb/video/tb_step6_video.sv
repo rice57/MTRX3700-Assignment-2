@@ -11,8 +11,10 @@
  *  Every pixel of every frame is checked against the testbench's own model of view 0
  *  (game_view_model.svh), using the game state the testbench itself copied while vblank was high
  *  (so a frame must show one game state from top to bottom), and lanes written here as numbers
- *  (61-96-131-165-199, from tb_key_results), not read from the design. Before lanes_valid the whole
- *  frame must be the picture plus the score box.
+ *  (61-96-131-165-199, from tb_key_results), not read from the design, and the key shape computed
+ *  here from the picture (each column's bright run through row 180, grey < 128 is dark: see
+ *  key_extent.sv). Before lanes_valid the whole frame must be the picture plus the score box.
+ *  The threshold keys are left alone (KEY3-1 released, SW0 = 0), so the default thresholds are used.
  *  Coverage at the end: frames seen with a lit key, a red key, a green and a gold flash, a score
  *  above 0, and a lit key drawn while another is red.
  *  Every frame is written as frameN.ppm.
@@ -40,7 +42,7 @@ module tb_step6_video;
     logic        tick;
 
     step6_video #(.CLKS_PER_TICK(TICK), .CLKS_PER_PULSE(PULSE), .PERFECT_CYCLES(PERFECT)) dut (
-        .clk_a, .reset_a, .clk_p, .reset_p, .sw_img, .sw_sobel, .view_sel,
+        .clk_a, .reset_a, .clk_p, .reset_p, .sw_img, .sw_sobel, .key_n(3'b111), .sw_thr(1'b0), .view_sel,
         .data, .sop, .eop, .valid, .ready,
         .results_valid, .lanes_valid, .edge_count, .updated_seen,
         .vowel, .vowel_valid,
@@ -50,7 +52,18 @@ module tb_step6_video;
     `include "game_view_model.svh"
 
     logic [7:0] p1 [0:W*H-1];
-    initial $readmemh("images/piano1.hex", p1);   // relative to home/, where the test runner runs
+    // the key shape of piano1: in column cx, rows ktop[cx] .. kbot[cx]-1 are on a key
+    localparam int YREF = 180, DARK = 128;
+    int ktop [0:W-1], kbot [0:W-1];
+    initial begin
+        $readmemh("images/piano1.hex", p1);       // relative to home/, where the test runner runs
+        for (int cx = 0; cx < W; cx++) begin
+            ktop[cx] = 0; kbot[cx] = H;
+            for (int cy = 0; cy < YREF; cy++)      if (int'(p1[cy * W + cx]) < DARK) ktop[cx] = cy + 1;
+            for (int cy = H - 1; cy > YREF; cy--)  if (int'(p1[cy * W + cx]) < DARK) kbot[cx] = cy;
+            if (int'(p1[YREF * W + cx]) < DARK) ktop[cx] = H;     // a gap: no key in this column
+        end
+    end
 
     // ---- VGA-style sink ----
     int hcnt = 0, vcnt = 0;
@@ -144,7 +157,7 @@ module tb_step6_video;
             end
         end
         g = p1[(sy / 2) * W + sx / 2];
-        e = widen(gv_pixel(sx, sy, g, lanes_valid, b1, dg, bl, wn, hf, pf, sh_tens, sh_ones, sh_mult));
+        e = widen(gv_pixel(sx, sy, g, lanes_valid, (sy / 2 >= ktop[sx / 2]) && (sy / 2 < kbot[sx / 2]), b1, dg, bl, wn, hf, pf, sh_tens, sh_ones, sh_mult));
         if (data !== e)
             $fatal(1, "FAIL: frame %0d pixel (%0d, %0d) = %08x, expected %08x", frame, sx, sy, data, e);
         $fwrite(fd, "%0d %0d %0d\n", data[29:22], data[19:12], data[9:2]);

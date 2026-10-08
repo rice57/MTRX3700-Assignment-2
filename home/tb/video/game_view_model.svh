@@ -4,7 +4,9 @@
 //   gv_digit_on   is screen pixel (dx, dy) of a WD x HD x T seven-segment digit lit? The lit bars
 //                 of each digit are spelled out as letters (a top, b top right, c bottom right,
 //                 d bottom, e bottom left, f top left, g middle), like a HEX display.
-//   gv_pixel      the expected colour of view 0 at screen (sx, sy).
+//   gv_pixel      the expected colour of view 0 at screen (sx, sy). kp says whether that pixel is on a
+//                 key (the renderer's key_px input, which comes from the key shape); a pixel belongs to
+//                 lane l when kp is 1 and its picture column is in bnd[l] .. bnd[l+1]-1.
 
 function automatic string gv_segments(input int d);
     case (d)
@@ -45,12 +47,12 @@ function automatic logic [23:0] gv_note_colour(input int l);
 endfunction
 
 // bnd[0..4]: lane l is picture columns bnd[l] .. bnd[l+1]-1; digit[l] / blank / window / flashes per lane
-function automatic logic [23:0] gv_pixel(input int sx, sy, input logic [7:0] g, input bit lanes_ok,
+function automatic logic [23:0] gv_pixel(input int sx, sy, input logic [7:0] g, input bit lanes_ok, input bit kp,
                                          input int bnd [0:4], input int digit [0:3],
                                          input bit blank [0:3], input bit window [0:3],
                                          input bit hitf [0:3], input bit perff [0:3],
                                          input int tens, ones, mcode);
-    int px, py, lane, mult, w;
+    int px, lane, mult, w;
     logic [23:0] nc, mc;
     // ---- the score box: x 520..631, y 8..67, 2-pixel grey border ----
     if (sx >= 520 && sx < 632 && sy >= 8 && sy < 68) begin
@@ -69,9 +71,9 @@ function automatic logic [23:0] gv_pixel(input int sx, sy, input logic [7:0] g, 
         return 24'h000000;
     end
     // ---- the keys ----
-    px = sx / 2; py = sy / 2;
+    px = sx / 2;
     lane = -1;
-    if (lanes_ok && py >= 148 && py <= 210)
+    if (lanes_ok && kp)
         for (int l = 0; l < 4; l++)
             if (px >= bnd[l] && px < bnd[l+1]) lane = l;
     if (lane < 0 || blank[lane] && !hitf[lane] && !perff[lane]) return {g, g, g};

@@ -32,6 +32,8 @@ module step6_video #(
     input  logic        reset_p,
     input  logic [1:0]  sw_img,              // SW4-3, raw (video_side synchronises)
     input  logic        sw_sobel,            // SW5, raw (video_side synchronises)
+    input  logic [2:0]  key_n,               // {KEY3, KEY2, KEY1}, raw: thresholds default / up / down
+    input  logic        sw_thr,              // SW0, raw: which threshold the keys adjust (0 low, 1 high)
     input  logic [1:0]  view_sel,            // SW2-1, synchronised to clk_p
     // Avalon-ST to the VGA sink
     output logic [29:0] data,
@@ -74,13 +76,14 @@ module step6_video #(
     logic [NL*PXW-1:0]   lane_x0, lane_x1;
     logic [NMAX*PXW-1:0] edge_list;
     logic [23:0]         rgb_edges, rgb_profile;
+    logic                key_px;
     video_side #(.W(W), .H(H), .H_RES(H_RES), .V_RES(V_RES), .NMAX(NMAX), .NL(NL)) u_video_side (
         .clk_a, .reset_a, .clk_p, .reset_p,
-        .sw_img, .sw_sobel,
-        .thr(20'd14304), .min_gap(PXW'(12)),
+        .sw_img, .sw_sobel, .key_n, .sw_thr,
+        .min_gap(PXW'(12)),
         .x, .y, .x_next, .y_next, .advance, .vblank, .addr_b,
         .grey, .results_valid, .results_updated, .lanes_valid, .lane_x0, .lane_x1,
-        .edge_count, .edge_list, .rgb_edges, .rgb_profile);
+        .edge_count, .edge_list, .thr_lo(), .thr_hi(), .rgb_edges, .rgb_profile, .key_px);
 
     // ---- the A1 game ----
     logic [NL-1:0] hit, perfect, miss;
@@ -114,7 +117,7 @@ module step6_video #(
     logic [23:0]   rgb_game, rgb_masks;
     logic [NL-1:0] in_lane;
     renderer #(.H_RES(H_RES), .V_RES(V_RES), .W(W), .H(H), .NL(NL)) u_renderer (
-        .x, .y, .grey, .lanes_valid, .lane_x0, .lane_x1,
+        .x, .y, .grey, .key_px, .lanes_valid, .lane_x0, .lane_x1,
         .lane_digit(s_digit), .lane_blank(s_blank), .lane_window(s_window),
         .hit_flash(s_hit), .perfect_flash(s_perfect),
         .score_tens(s_tens), .score_ones(s_ones), .mult_state(s_mult),

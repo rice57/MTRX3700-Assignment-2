@@ -13,6 +13,8 @@
  *
  *  Board:   KEY0 reset and re-run key detection    SW2-1 view (0 game, 1 edges, 2 profile, 3 key masks)
  *           SW4-3 picture    SW5 Sobel             HEX5-3 peak bin    HEX2 vowel (dark unless voice && !reject)
+ *           SW0 + KEY2/KEY1  raise / lower the key finder's low (SW0=0) or high (SW0=1) threshold;
+ *           KEY3 both back to the defaults (shown as the orange / red lines in view 2)
  *           HEX1-0 level in dB                     LEDR9-0 envelope bar
  *  The score and multiplier are on the screen (renderer). The HEX / LED drivers run in fft_clk.
  *
@@ -94,7 +96,7 @@ module shine_sing_top #(
     step6_video #(.CLKS_PER_TICK(CLKS_PER_TICK), .CLKS_PER_PULSE(CLKS_PER_PULSE), .PERFECT_CYCLES(PERFECT_CYCLES),
                   .EASY_MIN(EASY_MIN), .EASY_MAX(EASY_MAX)) u_video (
         .clk_a, .reset_a, .clk_p, .reset_p,
-        .sw_img(SW[4:3]), .sw_sobel(SW[5]), .view_sel,
+        .sw_img(SW[4:3]), .sw_sobel(SW[5]), .key_n(KEY[3:1]), .sw_thr(SW[0]), .view_sel,
         .data, .sop, .eop, .valid, .ready,
         .results_valid(), .lanes_valid(), .edge_count(), .updated_seen(),
         .vowel, .vowel_valid,
@@ -133,5 +135,5 @@ module shine_sing_top #(
     always_ff @(posedge fft_clk) LEDR <= led_bar;
 
     logic unused;
-    assign unused = ^{KEY[3:1], SW[9:6], SW[0], pll_locked, peak_k[9]};
+    assign unused = ^{SW[9:6], pll_locked, peak_k[9]};
 endmodule

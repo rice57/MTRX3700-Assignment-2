@@ -4,7 +4,11 @@
  *
  *  For each lane set below, every one of the 640 x 480 screen pixels is checked (with a picture
  *  value that changes from pixel to pixel) against the testbench's own rule:
- *      in lane l  <=>  lanes_valid  and  x0[l] <= x/2 < x1[l]  and  148 <= y/2 <= 210
+ *      in lane l  <=>  lanes_valid  and  x0[l] <= x/2 < x1[l]  and  key_px
+ *  key_px (the key shape, from video_side) is driven here from a made-up piano, every 12 picture
+ *  columns: a gap column (no key at all), 3 columns below a black key (key rows 148..210 only), 4
+ *  columns between black keys (rows 20..210), 4 more below a black key. So the masks must follow
+ *  key_px, not a fixed band of rows, and stop at the gap columns.
  *      rgb_masks  =  lane l's colour, or {grey/4 x3} outside every lane
  *      rgb_game   =  view 0 as described in game_view_model.svh (the testbench's own model): the
  *                    picture, lit keys mixed w/8 toward the lane colour with the count drawn on
@@ -14,7 +18,7 @@
  *  Lane sets: piano1 Sobel (61-96-131-165-199), piano2 Sobel (61-99-137-173-211), narrow lanes one
  *  and two columns wide at both picture edges (0-1, 1-3, 317-318, 318-319), and lanes_valid = 0.
  *  The edges of every mask are therefore checked at x0 - 1, x0, x1 - 1 and x1, in both screen
- *  columns of each picture column, and in the rows just outside and inside the band.
+ *  columns of each picture column, and in the rows just outside and inside the key shape.
  *  Game states swept (each over the whole screen), so every branch of view 0 is checked:
  *      idle            no notes, score 00 x1 (also used for all the mask sweeps above)
  *      counting        counts 7, 5, 3, 1 on lanes 0-3 (every brightness step used; digits 7 5 3 1),
@@ -33,6 +37,7 @@ module tb_renderer;
     logic [9:0]  x;
     logic [8:0]  y;
     logic [7:0]  grey;
+    logic        key_px;
     logic        lanes_valid;
     logic [NL*XW-1:0] lane_x0, lane_x1;
     logic [23:0] rgb_game, rgb_masks;
@@ -42,12 +47,22 @@ module tb_renderer;
     logic [3:0]  lane_blank, lane_window, hit_flash, perfect_flash, score_tens, score_ones;
     logic [1:0]  mult_state;
 
-    renderer dut (.x, .y, .grey, .lanes_valid, .lane_x0, .lane_x1,
+    renderer dut (.x, .y, .grey, .key_px, .lanes_valid, .lane_x0, .lane_x1,
                   .lane_digit, .lane_blank, .lane_window, .hit_flash, .perfect_flash,
                   .score_tens, .score_ones, .mult_state,
                   .rgb_game, .rgb_masks, .in_lane);
 
     `include "game_view_model.svh"
+
+    // the key shape (what video_side's key_mask would say), picture column px, row py
+    function automatic bit kp_of(input int px, py);
+        int c;
+        c = px % 12;
+        if (c == 0)           return 1'b0;                        // a gap between two keys
+        if (c >= 4 && c <= 7) return (py >= 20) && (py <= 210);   // between two black keys: tall
+        return (py >= 148) && (py <= 210);                        // below a black key
+    endfunction
+    assign key_px = kp_of(int'(x) / 2, int'(y) / 2);
 
     // the game state under test
     int g_digit [0:3];
@@ -103,7 +118,7 @@ module tb_renderer;
                 #1;
                 px = sx / 2; py = sy / 2;
                 lane = -1;
-                if (valid && py >= 148 && py <= 210)
+                if (valid && kp_of(px, py))
                     for (int l = 0; l < NL; l++)
                         if (px >= bnd[l] && px < bnd[l+1]) lane = l;
                 e = (lane >= 0) ? colour(lane) : {grey >> 2, grey >> 2, grey >> 2};
@@ -112,7 +127,7 @@ module tb_renderer;
                            name, sx, sy, rgb_masks, e, lane);
                 if (in_lane !== ((lane >= 0) ? NL'(1 << lane) : '0))
                     $fatal(1, "FAIL %s: in_lane at (%0d, %0d) = %b, expected lane %0d", name, sx, sy, in_lane, lane);
-                e = gv_pixel(sx, sy, grey, valid, bnd, g_digit, g_blank, g_window, g_hit, g_perf,
+                e = gv_pixel(sx, sy, grey, valid, kp_of(px, py), bnd, g_digit, g_blank, g_window, g_hit, g_perf,
                              g_tens, g_ones, g_mult);
                 if (rgb_game !== e)
                     $fatal(1, "FAIL %s: game view at (%0d, %0d) = %06x, expected %06x (lane %0d, grey %02x)",

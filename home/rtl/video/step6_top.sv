@@ -56,7 +56,7 @@ module step6_top (
     logic        tick;
     step6_video u_video (
         .clk_a, .reset_a, .clk_p, .reset_p,
-        .sw_img(SW[4:3]), .sw_sobel(SW[5]), .view_sel,
+        .sw_img(SW[4:3]), .sw_sobel(SW[5]), .key_n(3'b111), .sw_thr(1'b0), .view_sel,   // KEY1 sings here: thresholds stay at the defaults
         .data, .sop, .eop, .valid, .ready,
         .results_valid, .lanes_valid, .edge_count, .updated_seen,
         .vowel, .vowel_valid,

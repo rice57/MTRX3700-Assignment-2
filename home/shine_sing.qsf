@@ -48,6 +48,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/set_audio_encoder.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/audio/window_function.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/cdc_latch.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/clocks_resets.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/debounce.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/reset_sync.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/sync_bits.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/common/synchroniser.sv
@@ -68,13 +69,18 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/edge_1d.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/edge_frame_ram.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/image_rom.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/key_finder.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/key_extent.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/key_mask.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/lane_extract.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/peak_hyst.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/peak_pick.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/picture_roms.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/profile_norm.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/raster_source.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/renderer.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/sobel.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/step6_video.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/thr_control.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/video_out.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/video_pll.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/video/video_side.sv
@@ -100,16 +106,16 @@ set_global_assignment -name SDC_FILE shine_sing.sdc
 set_location_assignment PIN_AF14 -to CLOCK_50
 set_location_assignment PIN_AA14 -to KEY[0]
 set_location_assignment PIN_AA15 -to KEY[1]
-set_location_assignment PIN_W15  -to KEY[2]
-set_location_assignment PIN_Y16  -to KEY[3]
+set_location_assignment PIN_W15 -to KEY[2]
+set_location_assignment PIN_Y16 -to KEY[3]
 set_location_assignment PIN_AB12 -to SW[0]
 set_location_assignment PIN_AC12 -to SW[1]
-set_location_assignment PIN_AF9  -to SW[2]
+set_location_assignment PIN_AF9 -to SW[2]
 set_location_assignment PIN_AF10 -to SW[3]
 set_location_assignment PIN_AD11 -to SW[4]
 set_location_assignment PIN_AD12 -to SW[5]
 set_location_assignment PIN_AE11 -to SW[6]
-set_location_assignment PIN_AC9  -to SW[7]
+set_location_assignment PIN_AC9 -to SW[7]
 set_location_assignment PIN_AD10 -to SW[8]
 set_location_assignment PIN_AE12 -to SW[9]
 set_location_assignment PIN_V16 -to LEDR[0]
@@ -151,15 +157,15 @@ set_location_assignment PIN_AB28 -to HEX3[4]
 set_location_assignment PIN_AB25 -to HEX3[5]
 set_location_assignment PIN_AB22 -to HEX3[6]
 set_location_assignment PIN_AA24 -to HEX4[0]
-set_location_assignment PIN_Y23  -to HEX4[1]
-set_location_assignment PIN_Y24  -to HEX4[2]
-set_location_assignment PIN_W22  -to HEX4[3]
-set_location_assignment PIN_W24  -to HEX4[4]
-set_location_assignment PIN_V23  -to HEX4[5]
-set_location_assignment PIN_W25  -to HEX4[6]
-set_location_assignment PIN_V25  -to HEX5[0]
+set_location_assignment PIN_Y23 -to HEX4[1]
+set_location_assignment PIN_Y24 -to HEX4[2]
+set_location_assignment PIN_W22 -to HEX4[3]
+set_location_assignment PIN_W24 -to HEX4[4]
+set_location_assignment PIN_V23 -to HEX4[5]
+set_location_assignment PIN_W25 -to HEX4[6]
+set_location_assignment PIN_V25 -to HEX5[0]
 set_location_assignment PIN_AA28 -to HEX5[1]
-set_location_assignment PIN_Y27  -to HEX5[2]
+set_location_assignment PIN_Y27 -to HEX5[2]
 set_location_assignment PIN_AB27 -to HEX5[3]
 set_location_assignment PIN_AB26 -to HEX5[4]
 set_location_assignment PIN_AA26 -to HEX5[5]
@@ -172,7 +178,7 @@ set_location_assignment PIN_C12 -to VGA_R[4]
 set_location_assignment PIN_D12 -to VGA_R[5]
 set_location_assignment PIN_E12 -to VGA_R[6]
 set_location_assignment PIN_F13 -to VGA_R[7]
-set_location_assignment PIN_J9  -to VGA_G[0]
+set_location_assignment PIN_J9 -to VGA_G[0]
 set_location_assignment PIN_J10 -to VGA_G[1]
 set_location_assignment PIN_H12 -to VGA_G[2]
 set_location_assignment PIN_G10 -to VGA_G[3]
@@ -193,10 +199,10 @@ set_location_assignment PIN_B11 -to VGA_HS
 set_location_assignment PIN_D11 -to VGA_VS
 set_location_assignment PIN_F10 -to VGA_BLANK_N
 set_location_assignment PIN_C10 -to VGA_SYNC_N
-set_location_assignment PIN_K7  -to AUD_ADCDAT
-set_location_assignment PIN_K8  -to AUD_ADCLRCK
-set_location_assignment PIN_H7  -to AUD_BCLK
-set_location_assignment PIN_G7  -to AUD_XCK
+set_location_assignment PIN_K7 -to AUD_ADCDAT
+set_location_assignment PIN_K8 -to AUD_ADCLRCK
+set_location_assignment PIN_H7 -to AUD_BCLK
+set_location_assignment PIN_G7 -to AUD_XCK
 set_location_assignment PIN_J12 -to FPGA_I2C_SCLK
 set_location_assignment PIN_K12 -to FPGA_I2C_SDAT
 
@@ -218,4 +224,5 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to FPGA_I2C_*
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
+
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
