@@ -3,8 +3,8 @@
  *  renderer.sv -- the pictures the game side draws: view 0 (the game) and view 3 (the key masks).
  *
  *  ---- View 3 (Step 4): the key masks ----
- *  Each of the four lanes found by the partner's key finder is painted in its own colour over the
- *  white-key part of the picture; everything else is the picture at a quarter brightness, so you
+ *  Each of the four lanes found by the partner's key finder is painted in its own colour over its
+ *  key, in the shape of the key; everything else is the picture at a quarter brightness, so you
  *  can see that each mask sits exactly on its key.
  *      lane 0 (ee) pink   lane 1 (ah) blue   lane 2 (oo) green   lane 3 (aw) yellow
  *
@@ -22,12 +22,16 @@
  *
  *  Which pixels belong to lane l:
  *      lane_x0[l] <= x/2 < lane_x1[l]        (picture columns; the end is exclusive)
- *      MASK_Y0    <= y/2 <= MASK_Y1          (picture rows: the white keys below the black keys)
- *  and only while lanes_valid is 1. The lanes come from cdc_latch, which changes them only in
+ *      key_px = 1                            (the pixel is on a key: video_side's key_mask, the
+ *                                             bright run through the reference row of that column)
+ *  and only while lanes_valid is 1. So a mask covers its whole white key (the narrow part between
+ *  the black keys as well as the wide part below them) and stops at the gaps and the black keys.
+ *  The lanes come from cdc_latch, which changes them only in
  *  vertical blanking, so a frame never shows half of one result and half of the next.
  *
- *  Timing: purely combinational from x, y, grey and the game state. grey already belongs to the
- *  current x, y (video_out reads the picture one clock ahead), so the colours need no extra delay
+ *  Timing: purely combinational from x, y, grey, key_px and the game state. grey and key_px already
+ *  belong to the current x, y (video_out reads the picture, and key_mask its RAM, one clock ahead),
+ *  so the colours need no extra delay
  *  and stay aligned with sop / eop / valid. The game state is in the same (pixel) clock domain.
  */
 module renderer #(
@@ -36,8 +40,6 @@ module renderer #(
     parameter int W       = 320,
     parameter int H       = 240,
     parameter int NL      = 4,
-    parameter int MASK_Y0 = 148,
-    parameter int MASK_Y1 = 210,
     parameter bit GAME_VIEW = 1'b1,          // 0: view 0 is the plain picture (Step 4)
     // the countdown digit on a lit key: KEY_DW x KEY_DH, top row KEY_DY (screen), centred on the key
     parameter int KEY_DW  = 20,
@@ -53,6 +55,7 @@ module renderer #(
     input  logic [$clog2(H_RES)-1:0]   x,
     input  logic [$clog2(V_RES)-1:0]   y,
     input  logic [7:0]                 grey,          // picture at x/2, y/2
+    input  logic                       key_px,        // pixel x/2, y/2 is on a key (video_side)
     input  logic                       lanes_valid,
     input  logic [NL*$clog2(W)-1:0]    lane_x0,       // picture columns, lane 0 in the low bits
     input  logic [NL*$clog2(W)-1:0]    lane_x1,       // exclusive end
@@ -69,7 +72,7 @@ module renderer #(
     output logic [23:0]                rgb_masks,     // view 3
     output logic [NL-1:0]              in_lane        // which lane the current pixel is in (one-hot or 0)
 );
-    localparam int XW = $clog2(W), YW = $clog2(H), SXW = $clog2(H_RES), SYW = $clog2(V_RES);
+    localparam int XW = $clog2(W), SXW = $clog2(H_RES), SYW = $clog2(V_RES);
 
     // mask colours, {R, G, B} (a case, not an array constant: Quartus 18.1 is unreliable with
     // unpacked-array parameters)
@@ -96,17 +99,12 @@ module renderer #(
     localparam logic [23:0] WHITE  = 24'hFFFFFF;
     localparam logic [23:0] BORDER = 24'h808080;
 
-    logic [XW-1:0] px;                       // picture column and row of the current pixel
-    logic [YW-1:0] py;
+    logic [XW-1:0] px;                       // picture column of the current pixel
     assign px = XW'(x >> 1);
-    assign py = YW'(y >> 1);
-
-    logic in_band;
-    assign in_band = (py >= YW'(MASK_Y0)) && (py <= YW'(MASK_Y1));
 
     always_comb
         for (int l = 0; l < NL; l++)
-            in_lane[l] = lanes_valid && in_band
+            in_lane[l] = lanes_valid && key_px
                       && (px >= lane_x0[l*XW +: XW]) && (px < lane_x1[l*XW +: XW]);
 
     // ---- view 3: lane colours over the picture at quarter brightness ----
