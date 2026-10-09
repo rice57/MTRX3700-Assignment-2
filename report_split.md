@@ -4,7 +4,7 @@
 | # | Task | Owner | Notes |
 |---|---|---|---|
 | **Q1. System Design (~500 words, ~1.25 pages)** | | | |
-| 1.1 | Block diagram: all modules, bit widths, rates, clock domain of every block, every CDC with its mechanism named | Audrey | Everyone sends Audrey their interface widths and rates by Saturday (see 1.2–1.5) |
+| 1.1 | Block diagram: all modules, bit widths, rates, clock domain of every block, every CDC with its mechanism named | Audrey | COMBINE [audio_pipeline.md] and Josh's [Shine and Sing Video Pipeline.html](not_for_submission\Shine & Sing Video Pipeline.html) with top level game logic |
 | 1.2 | Interface numbers for the audio front end, plus a short list of every change made to Lesson 3/4 modules and why | Shiyao | A bullet list only. Audrey folds it into 1.1 and 1.6 |
 | 1.3 | Core modules (ii): band accumulator, normaliser, log-Mel, classifier wrapper and reject rule. Inputs, function, outputs, latencies, memory sizes | Amelia | About 100 words |
 | 1.4 | Core modules (ii): Sobel and line buffers, smoothing, NMS/hysteresis, local-average threshold, picker | Josh | About 100 words. State any changes to the Mini-Project 2 profile and picker |
