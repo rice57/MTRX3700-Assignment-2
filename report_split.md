@@ -27,10 +27,9 @@
 | 4.2 | (ii) Fmax of all four clocks, worst path in the slowest domain, how to fix it and the cost | Audrey | |
 | 4.3 | (iii) Post-Technology Map Viewer: one CDC plus a line-buffer M10K, screenshots and the quoted RTL | Josh | His line buffer is the natural M10K. Crop and annotate the screenshots |
 | **Q5, Statement and submission** | | | |
-| 5.1 | Contributions table: modules and testbenches per member, who uploads | Audrey | |
+| 5.1 | Contributions table: modules and testbenches per member, who uploads | Amelia | |
 | 5.2 | AI Statement: tools, 2–3 excerpts, one place the AI was wrong | Amelia | Everyone exports their own AI sessions as `AI_<tool>_<what-for>.pdf` and sends them by Sunday |
 | 5.3 | **Proofread and final edit**: consistent terminology and numbers across sections, figure/caption style, template compliance, SIDs only, **5-page check**, trimming | Shiyao | Has authority to cut words. Also checks that the numbers in Q1 match Q2 and Q4 |
-| 5.4 | Upload report PDF to Canvas and code to Ed (with test run script, `.sof`, `.mif`s; no `db/`) | Audrey | Upload by 9pm Monday, not 11:58 |
 
 ## Load per person
 
