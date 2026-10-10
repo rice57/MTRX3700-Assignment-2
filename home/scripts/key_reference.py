@@ -228,7 +228,12 @@ def main():
         except ImportError:
             print("matplotlib not installed: skipped images/profiles_norm.png")
             return
-        fig, axes = plt.subplots(len(PICTURES), len(DETECTORS), figsize=(12, 6.5), sharex=True, sharey=True)
+        # sized for HALF the report's text width (about 3.5 in), so it can sit beside the audio figure
+        # and its fonts print at their real size (7 pt)
+        plt.rcParams.update({"font.size": 7, "axes.titlesize": 7, "axes.labelsize": 7,
+                             "xtick.labelsize": 6, "ytick.labelsize": 6, "legend.fontsize": 5.5,
+                             "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6})
+        fig, axes = plt.subplots(len(PICTURES), len(DETECTORS), figsize=(3.5, 2.8), sharex=True, sharey=True)
         x = np.arange(W)
         for i, name in enumerate(PICTURES):
             for j, det in enumerate(DETECTORS):
@@ -238,24 +243,31 @@ def main():
                 L = lanes(pos)
                 if L:
                     for l, (a, b) in enumerate(L):
-                        ax.axvspan(a, b, color="tab:blue", alpha=0.10 if l % 2 else 0.18, lw=0)
-                ax.plot(x, n, color="0.25", lw=1)
-                ax.axhline(hi, color="tab:red", lw=1, label=f"thr_hi = {hi}")
-                ax.axhline(lo, color="tab:orange", lw=1, label=f"thr_lo = {lo}")
-                ax.plot(pos, n[pos], "o", ms=4, color="tab:green", label=f"{len(pos)} boundaries")
-                ax.set_title(f"{name}, {det}", fontsize=10)
+                        ax.axvspan(a, b, color="tab:blue", alpha=0.10 if l % 2 else 0.20, lw=0)
+                ax.plot(x, n, color="0.25", lw=0.5)
+                ax.axhline(hi, color="tab:red", lw=0.7, label=f"thr_hi = {hi}")
+                ax.axhline(lo, color="tab:orange", lw=0.7, label=f"thr_lo = {lo}")
+                ax.plot(pos, n[pos], "o", ms=2, color="tab:green", label=f"{len(pos)} boundaries", zorder=6)
+                ax.set_title(f"{name}, {det}", pad=2)
                 ax.set_xlim(0, W - 1)
-                ax.set_ylim(0, 270)
-                ax.legend(fontsize=8, loc="upper right")
+                ax.set_ylim(0, 300)
+                ax.set_xticks([0, 100, 200, 300])
+                ax.tick_params(labelbottom=True)       # column numbers on both rows (sharex hides the top row's)
+                ax.set_yticks([0, 100, 200])
+                # each panel keeps its own legend, drawn under the data and semi-transparent so it never
+                # hides a boundary dot
+                leg = ax.legend(loc="upper right", framealpha=0.75, borderpad=0.25, labelspacing=0.15,
+                                handlelength=1.2, handletextpad=0.4, borderaxespad=0.2)
+                leg.set_zorder(2)
                 if i == len(PICTURES) - 1:
-                    ax.set_xlabel("picture column x")
+                    ax.set_xlabel("picture column x", labelpad=1)
                 if j == 0:
-                    ax.set_ylabel("profile / max  (0..255)")
-        fig.suptitle("Normalised column profiles, both thresholds and boundaries found (lanes shaded)", fontsize=11)
-        fig.tight_layout()
+                    ax.set_ylabel("profile / max", labelpad=1)
+        fig.tight_layout(pad=0.3, h_pad=0.4, w_pad=0.4)
         png = os.path.join(IMAGES, "profiles_norm.png")
-        fig.savefig(png, dpi=150)
-        print(f"wrote {png}")
+        fig.savefig(png, dpi=300)
+        fig.savefig(os.path.join(IMAGES, "profiles_norm.pdf"))      # vector copy for LaTeX
+        print(f"wrote {png} and profiles_norm.pdf")
 
 
 if __name__ == "__main__":
